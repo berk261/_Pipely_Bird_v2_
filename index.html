@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pipely Bird v2</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #fff;
+    overflow: hidden;
+  }
+  #wrap {
+    position: relative;
+    width: 400px; height: 600px;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 25px 80px rgba(0,0,0,.7);
+    transform-origin: center center;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,.12);
+    background: rgba(15,12,41,.85);
+  }
+  canvas#game { display: block; width: 400px; height: 600px; }
+
+  #hud {
+    position: absolute; top: 12px; left: 12px;
+    display: none; z-index: 5; pointer-events: none;
+  }
+  #hudBottom {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: none; gap: 10px; z-index: 5; pointer-events: none;
+  }
+  #toast {
+    position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,.85); color: #ffd54f; font-weight: 700; font-size: 14px;
+    padding: 10px 18px; border-radius: 12px; border: 1px solid #ffd54f;
+    opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 20; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Kasa açılış */
+  .co-odds { font-size: 12px; color: #b0bec5; margin-bottom: 10px; line-height: 1.5; }
+  .co-wrap {
+    width: 320px; height: 96px; overflow: hidden; border-radius: 14px;
+    border: 2px solid #ffd54f; background: rgba(0,0,0,.5);
+    position: relative; margin: 6px 0;
+  }
+  .co-track { display: flex; height: 96px; will-change: transform; }
+  .co-item {
+    width: 76px; height: 96px; flex: 0 0 76px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px; font-size: 11px;
+    color: #fff; border-right: 1px solid rgba(255,255,255,.08);
+  }
+  .co-item .dot { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #fff; }
+  .co-item.premium .dot { box-shadow: 0 0 14px 3px currentColor; animation: coPulse 1s infinite alternate; }
+  .co-item.winner { background: rgba(255,213,79,.2); }
+  .co-item.winner .dot { transform: scale(1.25); }
+  @keyframes coPulse { from { box-shadow: 0 0 8px 2px currentColor; } to { box-shadow: 0 0 20px 6px currentColor; } }
+  .co-arrow { font-size: 20px; color: #ffd54f; margin-top: 2px; }
+  .co-result { min-height: 40px; margin: 10px 0 4px; font-weight: 800; font-size: 17px; color: #ffd54f; }
+  .pill {
+    background: rgba(0,0,0,.6); padding: 8px 16px; border-radius: 14px;
+    font-weight: 800; font-size: 15px; backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,.18);
+    box-shadow: 0 4px 15px rgba(0,0,0,.4);
+  }
+  .pill .coin { color: #ffd54f; }
+  .pill .lvl  { color: #4fc3f7; }
+  .pill .dia  { color: #22d3ee; }
+
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, rgba(15,12,41,.92), rgba(25,18,55,.88));
+    backdrop-filter: blur(12px);
+    text-align: center; padding: 24px; z-index: 10;
+    border: 1px solid rgba(255,255,255,.08);
+  }
+  .overlay.hidden { display: none; }
+  #adminPanel { overflow-y: auto; justify-content: flex-start; max-height: 100vh; box-sizing: border-box; padding-top: 16px; padding-bottom: 16px; }
+
+  .title { font-size: 44px; font-weight: 900; letter-spacing: 2px;
+    background: linear-gradient(135deg,#ffd54f,#ff7043,#ff0055); -webkit-background-clip: text; color: transparent;
+    margin-bottom: 8px; text-shadow: 0 2px 10px rgba(255,213,79,.3); }
+  .sub { color: #cfd8dc; font-size: 15px; margin-bottom: 20px; opacity: .9; }
+  .balance { font-size: 21px; font-weight: 800; margin-bottom: 22px; display:flex; align-items:center; gap:8px; }
+  .balance .coin { color: #ffd54f; text-shadow: 0 0 10px rgba(255,213,79,.5); }
+  .balance .dia { color: #22d3ee; text-shadow: 0 0 10px rgba(34,211,238,.5); }
+
+  .btn {
+    min-width: 220px; padding: 14px; margin: 8px 0; border: none; border-radius: 14px;
+    font-size: 17px; font-weight: 800; cursor: pointer; transition: all .2s;
+    color: #1a1a2e; letter-spacing: .5px;
+  }
+  .btn:hover { transform: translateY(-3px) scale(1.03); filter: brightness(1.15); }
+  .btn:active { transform: translateY(0) scale(.98); }
+  .btn.primary { background: linear-gradient(135deg,#4ade80,#22c55e,#16a34a); box-shadow: 0 0 15px rgba(74,222,128,.4); }
+  .btn.secondary { background: linear-gradient(135deg,#60a5fa,#3b82f6,#2563eb); box-shadow: 0 0 15px rgba(96,165,250,.4); }
+  .btn.ghost { background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.25); box-shadow: 0 0 10px rgba(255,255,255,.15); }
+  .btn.danger { background: linear-gradient(135deg,#fb7185,#ef4444,#dc2626); box-shadow: 0 0 15px rgba(251,113,133,.4); }
+  .btn.ghost:hover { background: rgba(255,255,255,.28); border-color: rgba(255,255,255,.45); }
+
+  .reward-big { font-size: 44px; font-weight: 900; color: #ffd54f; margin: 6px 0; }
+  .reward-note { color: #b0bec5; font-size: 13px; margin-bottom: 18px; }
+
+  #start .small { font-size: 13px; color: #90a4ae; margin-top: 18px; }
+
+  /* Market */
+  #market .items { width: 100%; max-height: 340px; overflow-y: auto; padding: 4px; }
+  .item {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,.1); border-radius: 12px; padding: 10px 14px; margin: 8px 0;
+  }
+  .swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #fff; flex-shrink: 0; }
+  .item .meta { flex: 1; text-align: left; }
+  .item .meta .name { font-weight: 700; }
+  .item .meta .desc { font-size: 12px; color: #b0bec5; }
+  .buy { padding: 8px 16px; border: none; border-radius: 10px; font-weight: 800; cursor: pointer; }
+  .buy .coin { color: #1a1a2e; }
+  .buy.owned { background: #4ade80; color: #1a1a2e; cursor: default; }
+  .buy.sel { background: #ffd54f; color: #1a1a2e; cursor: default; }
+  .buy:disabled { opacity: .5; cursor: not-allowed; }
+  .mtitle { font-size: 24px; font-weight: 900; margin-bottom: 4px; }
+  .mbal { color: #ffd54f; font-weight: 700; margin-bottom: 12px; }
+  .ainput {
+    width: 200px; padding: 10px; border-radius: 10px; border: 2px solid #60a5fa;
+    background: rgba(0,0,0,.4); color: #fff; font-size: 16px; text-align: center; margin: 8px 0 4px;
+  }
+  .admin-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; max-width: 280px; margin: 6px 0; font-weight: 700; font-size: 13px;
+    background: rgba(255,255,255,.06); border-radius: 10px; padding: 6px 10px;
+  }
+  .aslider { width: 110px; flex: 1; min-width: 70px; accent-color: #ffd54f; }
+  .acheck { width: 18px; height: 18px; transform: scale(1.2); cursor: pointer; accent-color: #ffd54f; }
+  .acheck { width: 18px; height: 18px; transform: scale(1.2); cursor: pointer; }
+
+  /* Kapatma butonu (sağ üst) */
+  .close-x {
+    position: absolute; top: 12px; right: 12px;
+    width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+    background: rgba(255,255,255,.15); color: #fff; font-size: 18px; font-weight: 800; line-height: 1;
+    box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  }
+  .close-x:hover { background: rgba(255,255,255,.4); transform: rotate(15deg); }
+  .close-x:active { transform: rotate(-15deg) scale(.95); }
+
+  /* Dil listesi boyutlandırma */
+  #langList { max-height: 220px; overflow-y: auto; padding: 6px; background: rgba(0,0,0,.35); border-radius: 10px; border: 1px solid rgba(255,255,255,.12); }
+  #langList .item { gap: 8px; padding: 8px 12px; }
+
+  /* Mobil uyumluluk */
+  @media (max-width: 430px) {
+    #wrap { width: 100%; height: auto; }
+    canvas#game { width: 100%; height: auto; }
+    .overlay { padding: 12px; max-height: 100vh; overflow-y: auto; }
+    .title { font-size: 30px; }
+    .sub, .balance { font-size: 14px; }
+    .btn { min-width: 160px; padding: 10px; font-size: 15px; margin: 5px 0; }
+    .admin-row { width: auto; gap: 6px; font-size: 12px; margin: 4px 0; padding: 6px 10px; background: rgba(255,255,255,.06); border-radius: 10px; flex-wrap: wrap; justify-content: flex-start; }
+    .aslider { width: 100%; }
+    .ainput { width: 140px; font-size: 14px; }
+    .item { padding: 8px 10px; gap: 10px; }
+    .buy { padding: 7px 14px; font-size: 13px; }
+    .close-x { width: 28px; height: 28px; font-size: 14px; top: 8px; right: 8px; }
+    #hud { top: 8px; left: 8px; }
+    #hudBottom { bottom: 8px; }
+    #toast { bottom: 40px; font-size: 13px; padding: 8px 14px; }
+    body { touch-action: none; }
+  }
+  #langList .item .name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+  #langList .item .buy { padding: 7px 12px; font-size: 13px; min-width: 56px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="400" height="600"></canvas>
+  <div id="hud">
+    <span class="pill lvl"><span data-i18n="level_word">Seviye</span> <span id="hudLevel">0</span></span>
+  </div>
+  <div id="hudBottom">
+    <span class="pill coin">💎 <span id="hudDia">0</span></span>
+    <span class="pill coin">🪙 <span id="hudCoins">0</span></span>
+    <span class="pill" id="hudPowerup" style="display:none; color:#ffd54f;"></span>
+  </div>
+  <div id="toast"></div>
+
+  <!-- Başlangıç ekranı -->
+  <div class="overlay" id="start">
+    <div class="title">Pipely Bird <span style="font-size:14px; font-weight:600; color:#fff; display:block; text-align:right; line-height:1; margin-top:2px;">v2</span></div>
+    <div class="balance"><span data-i18n="balance">Bakiye</span>: 🪙 <span id="balStart" class="coin">0</span> · 💎 <span id="diaStart">0</span></div>
+    <div class="balance" style="margin-top:-12px; font-size:14px; color:#90a4ae; font-weight:600;">
+      <span data-i18n="mult">Kazanma çarpanı</span>: <span id="multStart">1.00x</span>
+    </div>
+    <button class="btn primary" id="playBtn" data-i18n="play">▶ Oyna</button>
+    <button class="btn secondary" id="marketBtn" data-i18n="market">🛒 Market</button>
+    <button class="btn ghost" id="settingsBtn" data-i18n="settings">⚙️ Ayarlar</button>
+    <div class="small" data-i18n="hint">Boşluk / tık ile uç</div>
+    <button class="btn ghost" id="infoBtn" style="margin-top:8px;" data-i18n="infoBtn">ℹ️ Bilgi</button>
+  </div>
+
+  <!-- Bilgi ekranı -->
+  <div class="overlay hidden" id="infoOverlay">
+    <button class="close-x" id="infoClose">✕</button>
+    <div class="mtitle" style="font-size:24px;" data-i18n="info.title">ℹ️ Oyun Bilgisi</div>
+    <div class="items" style="max-height:380px; overflow-y:auto; text-align:left; margin-top:10px;">
+      <div style="font-weight:800; color:#ffd54f; margin:8px 0 4px;" data-i18n="info.howToPlay">Nasıl Oynanır?</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.h1">• Boşluk tuşu veya ekranı tıkla kuşu uçur</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.h2">• Borulara çarpmadan ilerle, her geçtiğin boru bir seviye artar</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.h3">• Her 100 seviyede bir ödül kazanırsın, 1000. seviyede kazanırsın</div>
+
+      <div style="font-weight:800; color:#ffd54f; margin:16px 0 4px;" data-i18n="info.powerups">Power-Up Kutuları (30 saniyelik)</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p1">• 🟡 GOD: Borulara karşı ölümsüzlük</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p2">• 🔵 FAZE: Boruların içinden geçebilirsin</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p3">• 🟣 SLOW: Boru hızı yavaşlar</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p4">• 🪙 2x Altın: Kazandığın para iki kat</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p5">• 🌊 GENİŞ BOŞLUK: Borular arası mesafe genişler</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p6">• ⬆️ YÜKSEK ZIPLAMA: Daha yüksek sıçrayırsın</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p7">• 🛡 KALKAN: Bir kez boruya karşı korur</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p8">• 🚀 MEGA ZIPLAMA: Çok daha yüksek sıçrayırsın</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p9">• 2x SEVİYE: Seviye iki artar</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.p10">• +500 PUAN: Anında bonus puan</div>
+
+      <div style="font-weight:800; color:#ffd54f; margin:16px 0 4px;" data-i18n="info.market">Market</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.m1">• Altın ile normal skinler, elmas ile premium skinler alabilirsin</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.m2">• Başlangıç seviyesini satın alabilir ve oyunu daha ileriden başlatabilirsin</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.m3">• Bronz, Gümüş, Altın ve Premium kasalarından rastgele ödül kazanabilirsin</div>
+
+      <div style="font-weight:800; color:#ffd54f; margin:16px 0 4px;" data-i18n="info.other">Diğer Özellikler</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.o1">• 8 farklı tema (her 100 seviyede değişir)</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.o2">• 10 dil desteği</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.o3">• Mobil ve masaüstü uyumlu</div>
+      <div style="font-size:13px; line-height:1.6;" data-i18n="info.o4">• Küsüratsız altın kazancı</div>
+    </div>
+    <button class="btn ghost" id="infoBack" style="margin-top:12px;" data-i18n="back">⬅ Geri</button>
+  </div>
+
+  <!-- Ayarlar -->
+  <div class="overlay hidden" id="settings">
+    <button class="close-x" id="settingsClose">✕</button>
+    <div class="mtitle" data-i18n="settings">⚙️ Ayarlar</div>
+    <div class="mbal" data-i18n="language">🌐 Dil / Language</div>
+    <div class="items" id="langList"></div>
+    <button class="btn ghost" id="settingsBack" data-i18n="back">⬅ Geri</button>
+  </div>
+
+  <!-- Kasa açılış animasyonu -->
+  <div class="overlay hidden" id="crateOpen">
+    <div class="mtitle">🎁 <span id="coTitle">Kasa</span></div>
+    <div class="co-odds" id="coOdds"></div>
+    <div class="co-wrap"><div class="co-track" id="coTrack"></div></div>
+    <div class="co-arrow">▼</div>
+    <div class="co-result" id="coResult"></div>
+    <button class="btn primary" id="coCollect" data-i18n="ok">Tamam</button>
+  </div>
+
+  <!-- Seviye ödülü (her 100) -->
+  <div class="overlay hidden" id="milestone">
+    <div class="title" style="font-size:30px;">Level <span id="mLevel">100</span></div>
+    <div class="reward-big">+<span id="mReward">0</span> 🪙</div>
+    <div class="reward-note" data-i18n="milestone_note">Devam edersen bir sonraki 100 seviyede daha fazla ödül kazanırsın!</div>
+    <div class="reward-note" id="mTheme" style="color:#ffd54f; font-weight:700;"></div>
+    <button class="btn primary" id="continueBtn" data-i18n="continue">▶ Devam Et</button>
+    <button class="btn ghost" id="finishBtn" data-i18n="finish">🏁 Bitir</button>
+  </div>
+
+  <!-- Oyun bitti -->
+  <div class="overlay hidden" id="gameover">
+    <div class="title" style="font-size:32px;" data-i18n="gameover_title">Oyun Bitti</div>
+    <div class="balance"><span data-i18n="earned">Kazandın</span>: 🪙 <span id="goReward" class="coin">0</span></div>
+    <div class="balance" style="margin-top:-12px; font-size:14px; color:#90a4ae;">
+      <span data-i18n="reached">Ulaştığın seviye</span>: <span id="goLevel">0</span>
+    </div>
+    <button class="btn primary" id="againBtn" data-i18n="again">🔄 Yeniden Oyna</button>
+    <button class="btn ghost" id="menuBtn" data-i18n="menu">🏠 Menü</button>
+  </div>
+
+  <!-- Kazanma -->
+  <div class="overlay hidden" id="win">
+    <div class="title" style="font-size:36px;" data-i18n="win_title">🏆 Kazandınız!</div>
+    <div class="reward-big">+<span id="winReward">0</span> 🪙</div>
+    <div class="reward-note" id="winNote" data-i18n="win_note">1000. seviyeye ulaştın! 1 💎 elmas kazandın.</div>
+    <button class="btn primary" id="winAgain">🔄 Yeniden Oyna</button>
+    <button class="btn ghost" id="winMenu">🏠 Menü</button>
+  </div>
+
+  <!-- Market -->
+  <div class="overlay hidden" id="market">
+    <div class="mtitle" data-i18n="market">🛒 Market</div>
+    <div class="mbal"><span data-i18n="balance">Bakiye</span>: 🪙 <span id="mbal">0</span></div>
+    <div class="items" id="marketItems"></div>
+    <button class="btn ghost" id="marketBack" data-i18n="back">⬅ Geri</button>
+  </div>
+
+  <!-- Admin giriş -->
+  <div class="overlay hidden" id="adminLogin">
+    <div class="mtitle" data-i18n="admin_login">🔐 Yönetici Girişi</div>
+    <input type="password" id="adminPass" class="ainput" placeholder="Şifre" autocomplete="off">
+    <div id="adminErr" style="color:#fb7185; font-size:13px; min-height:18px;"></div>
+    <button class="btn primary" id="adminLoginBtn" data-i18n="login">Giriş Yap</button>
+    <button class="btn ghost" id="adminCancel" data-i18n="close">Kapat</button>
+  </div>
+
+  <!-- Admin paneli -->
+  <div class="overlay hidden" id="adminPanel">
+    <div class="mtitle">🛠 Hile Menüsü</div>
+    <div class="admin-row"><label>Yerçekimi</label><input type="range" id="cg" min="0" max="2000" step="50" class="aslider"></div>
+    <div class="admin-row"><label>Zıplama</label><input type="range" id="cf" min="-700" max="-100" step="25" class="aslider"></div>
+    <div class="admin-row"><label>Boru hızı</label><input type="range" id="cs" min="0" max="400" step="10" class="aslider"></div>
+    <div class="admin-row"><label>Boru boşluğu</label><input type="range" id="cga" min="100" max="350" step="10" class="aslider"></div>
+    <div class="admin-row"><label>Karakter hızı</label><input type="range" id="ccs" min="0.1" max="3" step="0.1" class="aslider"></div>
+    <div class="admin-row"><label>Başlangıç seviyesi</label><input type="number" id="csc" min="0" step="1" class="aslider"></div>
+    <div class="admin-row"><label>Altın (para)</label><input type="number" id="cCoin" min="0" step="1" class="aslider"></div>
+    <div class="admin-row"><label>Elmas</label><input type="number" id="cDia" min="0" step="1" class="aslider"></div>
+    <div class="admin-row"><label>Ölümsüzlük</label><input type="checkbox" id="ci" class="acheck"></div>
+    <div class="admin-row"><label>Yavaş çekim</label><input type="checkbox" id="csm" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz GOD</label><input type="checkbox" id="cgode" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Faz Geçişi</label><input type="checkbox" id="cphase" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Yavaşlatma</label><input type="checkbox" id="cslow" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz 2x Altın</label><input type="checkbox" id="ccoin2x" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Geniş Boşluk</label><input type="checkbox" id="cgapwide" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Yüksek Zıplama</label><input type="checkbox" id="cflaphigh" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Kalkış Kalkanı</label><input type="checkbox" id="cshield" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Mega Zıplama</label><input type="checkbox" id="cmegajump" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz 2x Seviye</label><input type="checkbox" id="clevel2x" class="acheck"></div>
+    <div class="admin-row"><label>Sonsuz Bonus Puan</label><input type="checkbox" id="cbonuspts" class="acheck"></div>
+    <button class="btn primary" id="adminSave">Uygula</button>
+    <button class="btn ghost" id="adminReset">↺ Değişiklikleri Sıfırla</button>
+    <button class="btn ghost" id="adminClose">Kapat</button>
+  </div>
+</div>
+
+<script>
+  // ========== Güvenli depolama (sandbox/itch.io uyumlu) ==========
+  // localStorage erişilemiyorsa önce sessionStorage, o da yoksa geçici bellek kullanılır.
+  const SafeStore = (() => {
+    const mem = {};
+    const usable = (s) => { try { s.setItem('__safe_test__', '1'); s.removeItem('__safe_test__'); return true; } catch (e) { return false; } };
+
+    if (usable(localStorage)) {
+      return {
+        ok: true, volatile: false,
+        get: (k) => localStorage.getItem(k),
+        set: (k, v) => { localStorage.setItem(k, v); },
+        remove: (k) => { localStorage.removeItem(k); }
+      };
+    }
+    if (usable(sessionStorage)) {
+      // localStorage engelli: sessionStorage ile çalışır; tarayıcı tamamen kapanınca veri gider.
+      console.warn('[Pipely Bird] localStorage engellendi, sessionStorage kullanılıyor. İlerleme kalıcı olmayabilir.');
+      return {
+        ok: true, volatile: true,
+        get: (k) => sessionStorage.getItem(k),
+        set: (k, v) => { sessionStorage.setItem(k, v); },
+        remove: (k) => { sessionStorage.removeItem(k); }
+      };
+    }
+    // Hiçbir depo yok: yalnızca bellek içi (sayfa yenilenince sıfırlanır).
+    console.warn('[Pipely Bird] Kalıcı depolama yok; ilerleme bu oturumda kaydedilmez.');
+    return {
+      ok: false, volatile: true,
+      get: (k) => (k in mem ? mem[k] : null),
+      set: (k, v) => { mem[k] = String(v); },
+      remove: (k) => { delete mem[k]; }
+    };
+  })();
+
+  // ========== Kalıcı veri ==========
+  const SAVE_KEY = 'flappy_save';
+  const load = () => JSON.parse(SafeStore.get(SAVE_KEY) || 'null') || { coins: 0, diamonds: 0, mult: 1, skins: ['yellow'], premiumSkins: [], skin: 'yellow', startLevel: 1, ownedLevels: [1] };
+  let save = load();
+  if (!Array.isArray(save.ownedLevels)) save.ownedLevels = [1];
+  if (!Array.isArray(save.premiumSkins)) save.premiumSkins = [];
+  if (save.diamonds === undefined) save.diamonds = 0;
+  const persist = () => SafeStore.set(SAVE_KEY, JSON.stringify(save));
+
+  // ========== Hile ayarları (admin korumalı) ==========
+  const GRAVITY = 1000, FLAP_VEL = -350, PIPE_SPEED = 150, PIPE_GAP = 170;
+  const PIPE_WIDTH = 60, PIPE_SPACING = 260, MAX_LEVEL = 1000, MILESTONE = 100;
+  // Yönetici sabitleri: şifre düz metin saklanmaz, yalnızca hash karşılaştırması yapılır.
+  const _H = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9'; // SHA-256('admin123')
+  const _HF = '7045830c'; // FNV-1a 32('admin123') - crypto.subtle yoksa fallback
+  const _T = 'admin-verified', _TK = 'flappy_admin_token', _CK = 'flappy_cheats';
+
+  // FNV-1a 32-bit (kripto API kullanılamadığında çalışan, hızlı ve deterministik bir hash)
+  const _fnv = (s) => {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16);
+  };
+  const _sh = async (s) => {
+    try {
+      if (crypto && crypto.subtle) {
+        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+        return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (e) { /* güvensiz bağlam veya destek yok: fallback'e geç */ }
+    return _fnv(s);
+  };
+  const _verifyAdmin = async (pass) => {
+    const h = await _sh(pass);
+    // Güvenli bağlamda SHA-256 ile, değilse FNV ile karşılaştır.
+    if (crypto && crypto.subtle) return h === _H;
+    return h === _HF;
+  };
+  const defaultCheats = { gravity: GRAVITY, flapVel: FLAP_VEL, pipeSpeed: PIPE_SPEED, pipeGap: PIPE_GAP, invincible: false, slowMotion: false, setScore: 0, charSpeed: 1, infiniteGod: false, infinitePhase: false, infiniteSlow: false, infiniteCoin2x: false, infiniteGapWide: false, infiniteFlapHigh: false, infiniteShield: false, infiniteMegaJump: false, infiniteLevel2x: false, infiniteBonusPts: false };
+  const parseCheats = (raw) => { try { return JSON.parse(raw || '{}'); } catch { return {}; } };
+  const isAdmin = () => SafeStore.get(_TK) === _T;
+  let cheats = { ...defaultCheats };
+  if (isAdmin()) cheats = { ...defaultCheats, ...parseCheats(SafeStore.get(_CK)) };
+  window.addEventListener('storage', (e) => {
+    if (e.key === _CK && SafeStore.get(_TK) === _T)
+      cheats = { ...defaultCheats, ...parseCheats(e.newValue) };
+  });
+
+  // ========== Ses efektleri (Web Audio, dosyasız) ==========
+  let AC = null;
+  function ac() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); return AC; }
+  function tone(freq, dur, type, vol, when) {
+    when = when || 0;
+    const a = ac(), o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, a.currentTime + when);
+    g.gain.exponentialRampToValueAtTime(vol, a.currentTime + when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + when + dur);
+    o.connect(g).connect(a.destination);
+    o.start(a.currentTime + when); o.stop(a.currentTime + when + dur + 0.03);
+  }
+  function noise(dur, vol, when) {
+    when = when || 0;
+    const a = ac();
+    const buf = a.createBuffer(1, Math.max(1, a.sampleRate * dur), a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource(); src.buffer = buf;
+    const g = a.createGain(), f = a.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 900;
+    g.gain.setValueAtTime(0.0001, a.currentTime + when);
+    g.gain.exponentialRampToValueAtTime(vol, a.currentTime + when + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + when + dur);
+    src.connect(f).connect(g).connect(a.destination);
+    src.start(a.currentTime + when); src.stop(a.currentTime + when + dur + 0.03);
+  }
+  const SND = {
+    flap:      () => { try { noise(0.08, 0.18); } catch {} },
+    score:     () => { try { tone(880, 0.1, 'square', 0.12); } catch {} },
+    hit:       () => { try { tone(120, 0.3, 'sawtooth', 0.3); noise(0.2, 0.2); } catch {} },
+    milestone: () => { try { [523,659,784].forEach((f,i)=>tone(f,0.14,'triangle',0.18,i*0.13)); } catch {} },
+    win:       () => { try { [523,659,784,1046].forEach((f,i)=>tone(f,0.28,'triangle',0.18,i*0.16)); } catch {} }
+  };
+
+  // ========== Dil sistemi (10 dil) ==========
+  const LANGUAGES = [
+    { code:'tr', name:'Türkçe' }, { code:'en', name:'English' }, { code:'zh', name:'中文' },
+    { code:'hi', name:'हिन्दी' }, { code:'es', name:'Español' }, { code:'fr', name:'Français' },
+    { code:'ar', name:'العربية' }, { code:'bn', name:'বাংলা' }, { code:'ru', name:'Русский' }, { code:'pt', name:'Português' }
+  ];
+  const T = {
+    tr: { select:'Seç', start_sub:'100 seviyede ödül · 1000 seviyeye kadar', balance:'Bakiye', mult:'Kazanma çarpanı', play:'▶ Oyna', market:'🛒 Market', settings:'⚙️ Ayarlar', hint:'Boşluk / tık ile uç', language:'🌐 Dil / Language', back:'⬅ Geri', ok:'Tamam', milestone_note:'Devam edersen bir sonraki 100 seviyede daha fazla ödül kazanırsın!', continue:'▶ Devam Et', finish:'🏁 Bitir', gameover_title:'Oyun Bitti', earned:'Kazandın', reached:'Ulaştığın seviye', again:'🔄 Yeniden Oyna', menu:'🏠 Menü', win_title:'🏆 Kazandınız!', win_note:'1000. seviyeye ulaştın! 1 💎 elmas kazandın.', admin_login:'🔐 Yönetici Girişi', login:'Giriş Yap', close:'Kapat', password:'Şifre', theme:'🎨 Tema:', infoBtn:'ℹ️ Bilgi', info:{title:'Oyun Bilgisi',howToPlay:'Nasıl Oynanır?',h1:'• Boşluk tuşu veya ekranı tıkla kuşu uçur',h2:'• Borulara çarpmadan ilerle, her geçtiğin boru bir seviye artar',h3:'• Her 100 seviyede bir ödül kazanırsın, 1000. seviyede kazanırsın',powerups:'Power-Up Kutuları (30 saniyelik)',p1:'• 🟡 GOD: Borulara karşı ölümsüzlük',p2:'• 🔵 FAZE: Boruların içinden geçebilirsin',p3:'• 🟣 SLOW: Boru hızı yavaşlar',p4:'• 🪙 2x Altın: Kazandığın para iki kat',p5:'• 🌊 GENİŞ BOŞLUK: Borular arası mesafe genişler',p6:'• ⬆️ YÜKSEK ZIPLAMA: Daha yüksek sıçrayırsın',p7:'• 🛡 KALKAN: Bir kez boruya karşı korur',p8:'• 🚀 MEGA ZIPLAMA: Çok daha yüksek sıçrayırsın',p9:'• 2x SEVİYE: Seviye iki artar',p10:'• +500 PUAN: Anında bonus puan',admin:'Yönetici Paneli (Hile Menüsü)',a1:'• Oyunda Insert tuşuna basarak admin girişini açabilirsin',a2:'• Şifre: admin123',a3:'• Yerçekimi, zıplama, boru hızı, boşluk, karakter hızı ayarlı',a4:'• Başlangıç seviyesi, altın ve elmas miktarı değiştirilebilir',a5:'• Ölümsüzlük ve yavaş çekim açılabilir',a6:'• Tüm Power-Up\'lar sonsuz sürede aktif edilebilir',market:'Market',m1:'• Altın ile normal skinler, elmas ile premium skinler alabilirsin',m2:'• Başlangıç seviyesini satın alabilir ve oyunu daha ileriden başlatabilirsin',m3:'• Bronz, Gümüş, Altın ve Premium kasalarından rastgele ödül kazanabilirsin',other:'Diğer Özellikler',o1:'• 8 farklı tema (her 100 seviyede değişir)',o2:'• 10 dil desteği',o3:'• Mobil ve masaüstü uyumlu',o4:'• Küsüratsız altın kazancı'}},
+    en: { select:'Select', start_sub:'Reward every 100 · up to level 1000', balance:'Balance', mult:'Multiplier', play:'▶ Play', market:'🛒 Shop', settings:'⚙️ Settings', hint:'Space / click to fly', language:'🌐 Language', back:'⬅ Back', ok:'OK', milestone_note:'Continue to earn a bigger reward at the next 100!', continue:'▶ Continue', finish:'🏁 Finish', gameover_title:'Game Over', earned:'Earned', reached:'Reached level', again:'🔄 Play Again', menu:'🏠 Menu', win_title:'🏆 You Won!', win_note:'You reached level 1000! You earned 1 💎 diamond.', admin_login:'🔐 Admin Login', login:'Log In', close:'Close', password:'Password', theme:'🎨 Theme:', infoBtn:'ℹ️ Info', info:{title:'Game Info',howToPlay:'How to Play',h1:'• Spacebar or tap to fly',h2:'• Avoid pipes, each pipe passed is one level',h3:'• Reward every 100 levels, win at level 1000',powerups:'Power-Up Crates (30 seconds)',p1:'• 🟡 GOD: Invincibility against pipes',p2:'• 🔵 PHASE: Pass through pipes',p3:'• 🟣 SLOW: Pipe speed slows down',p4:'• 🪙 2x Coins: Doubles coin earnings',p5:'• 🌊 WIDE GAP: Wider space between pipes',p6:'• ⬆️ HIGH FLAP: Jump higher',p7:'• 🛡 SHIELD: One-time pipe protection',p8:'• 🚀 MEGA JUMP: Much higher jump',p9:'• 2x LEVEL: Levels increase by two',p10:'• +500 POINTS: Instant bonus points',admin:'Admin Panel (Cheat Menu)',a1:'• Press Insert key to open admin login',a2:'• Password: admin123',a3:'• Gravity, flap, pipe speed, gap, character speed adjustable',a4:'• Start level, coin and diamond amounts editable',a5:'• Invincibility and slow motion toggleable',a6:'• All Power-Ups activatable indefinitely',market:'Market',m1:'• Buy normal skins with coins, premium skins with diamonds',m2:'• Buy start level to begin further in the game',m3:'• Bronze, Silver, Gold and Premium crates for random rewards',other:'Other Features',o1:'• 8 different themes (change every 100 levels)',o2:'• 10 language support',o3:'• Mobile and desktop compatible',o4:'• Whole coin earnings'}},
+    zh: { select:'选择', start_sub:'每100关得奖励 · 最高1000关', balance:'余额', mult:'倍率', play:'▶ 开始', market:'🛒 商店', settings:'⚙️ 设置', hint:'空格/点击飞行', language:'🌐 语言', back:'⬅ 返回', ok:'确定', milestone_note:'继续可获得下100关的更大奖励！', continue:'▶ 继续', finish:'🏁 结束', gameover_title:'游戏结束', earned:'获得', reached:'到达关卡', again:'🔄 再玩一次', menu:'🏠 菜单', win_title:'🏆 你赢了！', win_note:'你到达了1000关！获得1颗💎钻石。', admin_login:'🔐 管理员登录', login:'登录', close:'关闭', password:'密码', theme:'🎨 主题：', infoBtn:'ℹ️ 信息', info:{title:'游戏信息',howToPlay:'如何游戏',h1:'• 空格或点击飞行',h2:'• 避开管道，每通过一管道为一关',h3:'• 每100关奖励，达到1000关获胜',powerups:'强力道具 (30秒)',p1:'• 🟡 GOD: 免疫管道',p2:'• 🔵 PHASE: 穿过管道',p3:'• 🟣 SLOW: 管道变慢',p4:'• 🪙 2x Coins: 金币翻倍',p5:'• 🌊 WIDE GAP: 管道间隙加宽',p6:'• ⬆️ HIGH FLAP: 跳得更高',p7:'• 🛡 SHIELD: 一次管道防护',p8:'• 🚀 MEGA JUMP: 超级跳跃',p9:'• 2x LEVEL: 等级增加两级',p10:'• +500 POINTS: 即时奖励',admin:'管理面板 (作弊菜单)',a1:'• 按 Insert 键打开管理登录',a2:'• 密码: admin123',a3:'• 重力、 flap、 管道速度、 间隙、 角色速度可调',a4:'• 起始等级、 金币和金币数量可编辑',a5:'• 无敌和慢动作可切换',a6:'• 所有强力道具可无限期激活',market:'市场',m1:'• 用金币购买普通皮肤，用钻石购买高级皮肤',m2:'• 购买起始等级以从更远处开始游戏',m3:'• 青铜、 白银、 黄金和高级宝箱随机奖励',other:'其他功能',o1:'• 8个不同主题（每100关变化）',o2:'• 10种语言支持',o3:'• 移动端和桌面端兼容',o4:'• 整数金币收益'} },
+    hi: { select:'चुनें', start_sub:'हर 100 पर पुरस्कार · स्तर 1000 तक', balance:'बैलेंस', mult:'गुणक', play:'▶ खेलें', market:'🛒 दुकान', settings:'⚙️ सेटिंग्स', hint:'स्पेस / क्लिक से उड़ें', language:'🌐 भाषा', back:'⬅ वापस', ok:'ठीक', milestone_note:'अगले 100 पर बड़ा पुरस्कार पाने के लिए जारी रखें!', continue:'▶ जारी रखें', finish:'🏁 समाप्त', gameover_title:'खेल समाप्त', earned:'कमाए', reached:'स्तर पहुंचे', again:'🔄 फिर खेलें', menu:'🏠 मेनू', win_title:'🏆 आप जीते!', win_note:'आप स्तर 1000 पर पहुँचे! 1 💎 हीरा मिला।', admin_login:'🔐 एडमिन लॉगिन', login:'लॉगिन', close:'बंद', password:'पासवर्ड', theme:'🎨 थीम:', infoBtn:'ℹ️ जानकारी', info:{title:'खेल जानकारी',howToPlay:'कैसे खेलें',h1:'• स्पेस या टैप करें उड़ने के लिए',h2:'• पाइप से बचें, प्रत्येक पाइप एक स्तर है',h3:'• हर 100 स्तर पर पुरस्कार, 1000 स्तर पर जीतें',powerups:'पावर-अप बॉक्स (30 सेकंड)',p1:'• 🟡 GOD: पाइप से अजर',p2:'• 🔵 PHASE: पाइप के माध्यम से जाएं',p3:'• 🟣 SLOW: पाइप की गति कम करें',p4:'• 🪙 2x Coins: सिक्के दोगुना',p5:'• 🌊 WIDE GAP: पाइप के बीच चौड़ा अंतर',p6:'• ⬆️ HIGH FLAP: अधिक ऊंची छलांग',p7:'• 🛡 SHIELD: एक बार पाइप संरक्षण',p8:'• 🚀 MEGA JUMP: बहुत ऊंची कूद',p9:'• 2x LEVEL: स्तर दो गुना बढ़ाएं',p10:'• +500 POINTS: तत्काल बोनस अंक',admin:'एडमिन पैनल (चीट मेनू)',a1:'• एडमिन लॉगिन खोलने के लिए Insert कुंजी दबाएं',a2:'• पासवर्ड: admin123',a3:'• गुरुत्वाकर्षण, फ्लैप, पाइप गति, अंतर, चरित्र गति समायोज्य',a4:'• प्रारंभिक स्तर, सिक्का और हीरा राशि संपादन योग्य',a5:'• अमरता और धीमी गति टॉगल योग्य',a6:'• सभी पावर-अप अनिश्चित काल के लिए सक्रिय करें',market:'बाजार',m1:'• सिक्कों के साथ सामान्य स्किन खरीदें, हीरों के साथ प्रीमियम स्किन खरीदें',m2:'• आगे शुरू करने के लिए प्रारंभिक स्तर खरीदें',m3:'• कांस्य, रजत, सोना और प्रीमियम क्रेट यादृच्छिक पुरस्कार के लिए',other:'अन्य विशेषताएं',o1:'• 8 अलग-अलग थीम (हर 100 स्तर पर बदलती हैं)',o2:'• 10 भाषा समर्थन',o3:'• मोबाइल और डेस्कटॉप संगत',o4:'• दशमलव रहित सिक्का कमाई'} },
+    es: { select:'Seleccionar', start_sub:'Premio cada 100 · hasta el nivel 1000', balance:'Saldo', mult:'Multiplicador', play:'▶ Jugar', market:'🛒 Tienda', settings:'⚙️ Ajustes', hint:'Espacio / clic para volar', language:'🌐 Idioma', back:'⬅ Atrás', ok:'OK', milestone_note:'¡Continúa para ganar un premio mayor en el siguiente 100!', continue:'▶ Continuar', finish:'🏁 Terminar', gameover_title:'Fin del Juego', earned:'Ganado', reached:'Nivel alcanzado', again:'🔄 Jugar de nuevo', menu:'🏠 Menú', win_title:'🏆 ¡Ganaste!', win_note:'¡Llegaste al nivel 1000! Ganaste 1 💎 diamante.', admin_login:'🔐 Acceso Admin', login:'Iniciar sesión', close:'Cerrar', password:'Contraseña', theme:'🎨 Tema:', infoBtn:'ℹ️ Información', info:{title:'Información del Juego',howToPlay:'Cómo Jugar',h1:'• Espacio o clic para volar',h2:'• Evita tuberías, cada tubería es un nivel',h3:'• Premio cada 100 niveles, gana en nivel 1000',powerups:'Cajas de Power-Up (30 segundos)',p1:'• 🟡 GOD: Inmortalidad contra tuberías',p2:'• 🔵 PHASE: Pasar a través de tuberías',p3:'• 🟣 SLOW: Velocidad de tubería lenta',p4:'• 🪙 2x Coins: Duplica monedas',p5:'• 🌊 WIDE GAP: Espacio más ancho entre tuberías',p6:'• ⬆️ HIGH FLAP: Salto más alto',p7:'• 🛡 SHIELD: Protección de tubería una vez',p8:'• 🚀 MEGA JUMP: Salto mucho más alto',p9:'• 2x LEVEL: Los niveles aumentan de dos',p10:'• +500 POINTS: Puntos de bonificación instantáneos',admin:'Panel de Admin (Menú de Trucos)',a1:'• Presiona Insert para abrir login de Admin',a2:'• Contraseña: admin123',a3:'• Gravedad, flap, velocidad de tubería, gap, velocidad de personaje ajustables',a4:'• Nivel inicial, monedas y diamantes editables',a5:'• Invencibilidad y cámara lenta activables',a6:'• Todos los Power-Ups activables indefinidamente',market:'Mercado',m1:'• Compra skins normales con monedas, skins premium con diamantes',m2:'• Compra nivel inicial para comenzar más avanzado',m3:'• Cajas Bronce, Plata, Oro y Premium para recompensas aleatorias',other:'Otras Características',o1:'• 8 temas diferentes (cambian cada 100 niveles)',o2:'• Soporte de 10 idiomas',o3:'• Compatible con móvil y escritorio',o4:'• Ganancias de monedas enteras'} },
+    fr: { select:'Choisir', start_sub:'Récompense tous les 100 · jusqu\'au niveau 1000', balance:'Solde', mult:'Multiplicateur', play:'▶ Jouer', market:'🛒 Boutique', settings:'⚙️ Réglages', hint:'Espace / clic pour voler', language:'🌐 Langue', back:'⬅ Retour', ok:'OK', milestone_note:'Continuez pour gagner une plus grosse récompense au 100 suivant !', continue:'▶ Continuer', finish:'🏁 Terminer', gameover_title:'Partie terminée', earned:'Gagné', reached:'Niveau atteint', again:'🔄 Rejouer', menu:'🏠 Menu', win_title:'🏆 Vous avez gagné !', win_note:'Vous avez atteint le niveau 1000 ! 1 💎 diamant gagné.', admin_login:'🔐 Connexion Admin', login:'Connexion', close:'Fermer', password:'Mot de passe', theme:'🎨 Thème :', infoBtn:'ℹ️ Info', info:{title:'Info Jeu',howToPlay:'Comment Jouer',h1:'• Espace ou clic pour voler',h2:'• Évitez les tuyaux, chaque tuyau = un niveau',h3:'• Récompense tous les 100 niveaux, gagnez au niveau 1000',powerups:'Caisses Power-Up (30 sec)',p1:'• 🟡 GOD: Invincibilité contre tuyaux',p2:'• 🔵 PHASE: Traverser les tuyaux',p3:'• 🟣 SLOW: Vitesse tuyau lente',p4:'• 🪙 2x Coins: Double les pièces',p5:'• 🌊 WIDE GAP: Espace plus large entre tuyaux',p6:'• ⬆️ HIGH FLAP: Saut plus haut',p7:'• 🛡 SHIELD: Protection tuyau une fois',p8:'• 🚀 MEGA JUMP: Saut beaucoup plus haut',p9:'• 2x LEVEL: Les niveaux montent de deux',p10:'• +500 POINTS: Points bonus instantanés',admin:'Panel Admin (Menu Cheat)',a1:'• Appuyez sur Insert pour ouvrir login Admin',a2:'• Mot de passe: admin123',a3:'• Gravité, flap, vitesse tuyau, gap, vitesse perso ajustables',a4:'• Niveau initial, pièces et diamants modifiables',a5:'• Invincibilité et ralenti activables',a6:'• Tous les Power-Ups activables indéfiniment',market:'Marché',m1:'• Achetez skins normaux avec pièces, skins premium avec diamants',m2:'• Achetez niveau initial pour commencer plus avancé',m3:'• Caisses Bronze, Argent, Or et Premium pour récompenses aléatoires',other:'Autres Fonctionnalités',o1:'• 8 thèmes différents (changent tous les 100 niveaux)',o2:'• Support de 10 langues',o3:'• Compatible mobile et bureau',o4:'• Gains de pièces entiers'} },
+    ar: { select:'اختيار', start_sub:'مكافأة كل 100 · حتى المستوى 1000', balance:'الرصيد', mult:'المضاعف', play:'▶ العب', market:'🛒 المتجر', settings:'⚙️ الإعدادات', hint:'مسافة / نقرة للطيران', language:'🌐 اللغة', back:'⬅ رجوع', ok:'حسنًا', milestone_note:'تابع لكسب مكافأة أكبر في الـ100 التالية!', continue:'▶ متابعة', finish:'🏁 إنهاء', gameover_title:'انتهت اللعبة', earned:'ربحت', reached:'المستوى الذي وصلت إليه', again:'🔄 العب مجددًا', menu:'🏠 القائمة', win_title:'🏆 لقد فزت!', win_note:'وصلت إلى المستوى 1000! ربحت 💎 ألماسة واحدة.', admin_login:'🔐 دخول المدير', login:'تسجيل الدخول', close:'إغلاق', password:'كلمة المرور', theme:'🎨 الموضوع:', infoBtn:'ℹ️ معلومات', info:{title:'معلومات اللعبة',howToPlay:'كيف تلعب',h1:'• مسافة أو نقرة للطيران',h2:'• تجنب الأنابيب، كل أنبوب = مستوى',h3:'• مكافأة كل 100 مستوى، اربح عند المستوى 1000',powerups:'صناديق الباور أب (30 ثانية)',p1:'• 🟡 GOD: مناعة ضد الأنابيب',p2:'• 🔵 PHASE: المرور عبر الأنابيب',p3:'• 🟣 SLOW: سرعة أنبوب بطيئة',p4:'• 🪙 2x Coins: ضعف العملات',p5:'• 🌊 WIDE GAP: مسافة أوسع بين الأنابيب',p6:'• ⬆️ HIGH FLAP: قفزة أعلى',p7:'• 🛡 SHIELD: حماية أنبوب مرة واحدة',p8:'• 🚀 MEGA JUMP: قفزة أعلى كثيرًا',p9:'• 2x LEVEL: المستويات تزيد بمرتين',p10:'• +500 POINTS: نقاط إضافية فورية',admin:'لوحة المسؤول (قائمة الغش)',a1:'• اضغط Insert لفتح دخول المسؤول',a2:'• كلمة المرور: admin123',a3:'• الجاذبية، القفز، سرعة الأنبوب، الفجوة، سرعة الشخصية قابلة للتعديل',a4:'• المستوى البديل، العملات والماس قابلة للتعديل',a5:'• اللامت 파괴 والبطئ قابلان للتفعيل',a6:'• جميع الباور أب قابلة للتفعيل بشكل دائم',market:'السوق',m1:'• شراء جلود عادية بالعملات، جلود مميزة بالألماس',m2:'• شراء مستوى أولي للبدء من مستوى متقدم',m3:'• صناديق برونز، فضة، ذهب ومميزة لمكافآت عشوائية',other:'ميزات أخرى',o1:'• 8 مواضيع مختلفة (تتغير كل 100 مستوى)',o2:'• دعم 10 لغات',o3:'• متوافق مع الجوال وسطح المكتب',o4:'• أرباح عملات كاملة'} },
+    bn: { select:'নির্বাচন', start_sub:'প্রতি 100-এ পুরস্কার · লেভেল 1000 পর্যন্ত', balance:'ব্যালেন্স', mult:'গুণক', play:'▶ খেলুন', market:'🛒 দোকান', settings:'⚙️ সেটিংস', hint:'স্পেস/ক্লিকে উড়ুন', language:'🌐 ভাষা', back:'⬅ ফিরে যান', ok:'ঠিক আছে', milestone_note:'পরের 100-এ বড় পুরস্কার পেতে চালিয়ে যান!', continue:'▶ চালিয়ে যান', finish:'🏁 শেষ করুন', gameover_title:'খেলা শেষ', earned:'অর্জিত', reached:'পৌঁছানো লেভেল', again:'🔄 আবার খেলুন', menu:'🏠 মেনু', win_title:'🏆 আপনি জিতেছেন!', win_note:'আপনি লেভেল 1000-এ পৌঁছেছেন! 1 💎 হীরা পেয়েছেন।', admin_login:'🔐 অ্যাডমিন লগইন', login:'লগইন', close:'বন্ধ', password:'পাসওয়ার্ড', theme:'🎨 থিম:', infoBtn:'ℹ️ তথ্য', info:{title:'খেলার তথ্য',howToPlay:'কैसे খেলতে হয়',h1:'• স্পেস বা ট্যাপ করুন উড়তে',h2:'• পাইপ এড়িয়ে চলুন, প্রতিটি পাইপ একটি লেভেল',h3:'• প্রতি 100 লেভেলে পুরস্কার, 1000 লেভেলে জয়',powerups:'পাওয়ার-আপ বক্স (30 সেকেন্ড)',p1:'• 🟡 GOD: পাইপের বিরুদ্ধে অজেয়',p2:'• 🔵 PHASE: পাইপের ভেতর দিয়ে যান',p3:'• 🟣 SLOW: পাইপের গতি ধীর করুন',p4:'• 🪙 2x Coins: দ্বিগুণ মুদ্রা',p5:'• 🌊 WIDE GAP: পাইপের মাঝে বেশি জায়গা',p6:'• ⬆️ HIGH FLAP: বেশি ऊँचा লাফ',p7:'• 🛡 SHIELD: একবার পাইপ সুরক্ষা',p8:'• 🚀 MEGA JUMP: অনেক বেশি লাফ',p9:'• 2x LEVEL: লেভেল দ্বিগুণ বাড়েন',p10:'• +500 POINTS: ਤੁਰंत বোনাস পয়েন্ট',admin:'এডমিন প্যানেল (চিট মেনু)',a1:'• অ্যাক্সেস করার জন্য Insert কী দবুন',a2:'• পাসওয়ার্ড: admin123',a3:'• অভিকর্ষ, ফ্ল্যাপ, পাইপ গতি, গ্যাপ, চরিত্র গতি পরিবর্তনযোগ্য',a4:'• первы niveau, कॉइন এবং ডায়ামন্ড পরিবর্তনযোগ্য',a5:'• অমরতা এবং স্লো মোশন সক্রিয় করা যায়',a6:'• সব পাওয়ার-আপ অনির্দিষ্ট কালের জন্য সক্রিয় করা যায়',market:'বাজার',m1:'• सामान्य স্কিন के लिए कॉइन, प्रीमियम स्किन के लिए डायमंड',m2:'• आगे शुरू करने के लिए प्रारंभिक स्तर खरीदें',m3:'• Bronze, Silver, Gold and Premium crates for random rewards',other:'অন্যান্য বৈশিষ্ট্য',o1:'• 8টি ভিন্ন থিম (প্রতি 100 লেভেলে পরিবর্তিত হয়)',o2:'• 10টি ভাষা সমর্থন',o3:'• মোবাইল এবং ডেস্কটপ سازگار',o4:'• দশমিক বিহীন মুদ্রা উপার্জন'} },
+    ru: { select:'Выбрать', start_sub:'Награда каждые 100 · до 1000 уровня', balance:'Баланс', mult:'Множитель', play:'▶ Играть', market:'🛒 Магазин', settings:'⚙️ Настройки', hint:'Пробел / клик — лететь', language:'🌐 Язык', back:'⬅ Назад', ok:'ОК', milestone_note:'Продолжай, чтобы получить большую награду на следующих 100!', continue:'▶ Продолжить', finish:'🏁 Завершить', gameover_title:'Игра окончена', earned:'Заработано', reached:'Достигнутый уровень', again:'🔄 Играть снова', menu:'🏠 Меню', win_title:'🏆 Вы победили!', win_note:'Вы достигли 1000 уровня! Получено 1 💎 алмаз.', admin_login:'🔐 Вход админа', login:'Войти', close:'Закрыть', password:'Пароль', theme:'🎨 Тема:', infoBtn:'ℹ️ Инфо', info:{title:'Информация об игре',howToPlay:'Как играть',h1:'• Пробел или тап, чтобы летать',h2:'• Избегайте труб, каждая труба — уровень',h3:'• Награда каждые 100 уровней, победа на 1000 уровне',powerups:'Блоки усилителей (30 сек)',p1:'• 🟡 GOD: бессмертие от труб',p2:'• 🔵 PHASE: проходить сквозь трубы',p3:'• 🟣 SLOW: медленные трубы',p4:'• 🪙 2x Coins: удвоение монет',p5:'• 🌊 WIDE GAP: широкий зазор между трубами',p6:'• ⬆️ HIGH FLAP: высокий прыжок',p7:'• 🛡 SHIELD: защита от трубы 1 раз',p8:'• 🚀 MEGA JUMP: очень высокий прыжок',p9:'• 2x LEVEL: уровень +2',p10:'• +500 POINTS: мгновенный бонус',admin:'Панель админа (читы)',a1:'• Нажмите Insert для входа админа',a2:'• Пароль: admin123',a3:'• Гравитация, взмах, скорость трубы, зазор, скорость персонажа регулируются',a4:'• Начальный уровень, монеты и алмазы редактируются',a5:'• Бессмертие и замедление включаются',a6:'• Все усилители можно активировать вечно',market:'Рынок',m1:'• Обычные скины за монеты, премиум скины за алмазы',m2:'• Купить начальный уровень, чтобы начать дальше',m3:'• Бронзовые, Серебряные, Золотые и Премиум ящики со случайными наградами',other:'Другие функции',o1:'• 8 разных тем (меняются каждые 100 уровней)',o2:'• Поддержка 10 языков',o3:'• Совместимость с мобильными и ПК',o4:'• Монеты без десятичных дробей'} },
+    pt: { select:'Selecionar', start_sub:'Recompensa a cada 100 · até o nível 1000', balance:'Saldo', mult:'Multiplicador', play:'▶ Jogar', market:'🛒 Loja', settings:'⚙️ Configurações', hint:'Espaço / clique para voar', language:'🌐 Idioma', back:'⬅ Voltar', ok:'OK', milestone_note:'Continue para ganhar uma recompensa maior nos próximos 100!', continue:'▶ Continuar', finish:'🏁 Terminar', gameover_title:'Fim de Jogo', earned:'Ganho', reached:'Nível alcançado', again:'🔄 Jogar de novo', menu:'🏠 Menu', win_title:'🏆 Você venceu!', win_note:'Você chegou ao nível 1000! Ganhou 1 💎 diamante.', admin_login:'🔐 Login Admin', login:'Entrar', close:'Fechar', password:'Senha', theme:'🎨 Tema:', infoBtn:'ℹ️ Info', info:{title:'Informações do Jogo',howToPlay:'Como Jogar',h1:'• Espaço ou clique para voar',h2:'• Evite canos, cada cano = um nível',h3:'• Recompensa a cada 100 níveis, vence no nível 1000',powerups:'Caixas Power-Up (30 segundos)',p1:'• 🟡 GOD: invencibilidade contra canos',p2:'• 🔵 PHASE: atravessar canos',p3:'• 🟣 SLOW: velocidade dos canos reduzida',p4:'• 🪙 2x Coins: dobra moedas',p5:'• 🌊 WIDE GAP: espaço maior entre canos',p6:'• ⬆️ HIGH FLAP: salto mais alto',p7:'• 🛡 SHIELD: proteção de cano 1 vez',p8:'• 🚀 MEGA JUMP: salto muito mais alto',p9:'• 2x LEVEL: níveis sobem de 2',p10:'• +500 POINTS: bônus instantâneo',admin:'Painel do Admin (Menu de Trapaça)',a1:'• Pressione Insert para abrir login do Admin',a2:'• Senha: admin123',a3:'• Gravidade, batida, velocidade do cano, espaço, velocidade do personagem ajustáveis',a4:'• Nível inicial, moedas e diamantes editáveis',a5:'• Invencibilidade e câmera lenta ativáveis',a6:'• Todos os Power-Ups podem ser ativados indefinidamente',market:'Mercado',m1:'• Compre skins comuns com moedas, skins premium com diamantes',m2:'• Compre nível inicial para começar mais adiante',m3:'• Caixas Bronze, Prata, Ouro e Premium para recompensas aleatórias',other:'Outras Funcionalidades',o1:'• 8 temas diferentes (mudam a cada 100 níveis)',o2:'• Suporte a 10 idiomas',o3:'• Compatível com celular e desktop',o4:'• Ganhos de moedas inteiros'} },
+  };
+  let lang = SafeStore.get('flappy_lang') || 'tr';
+  if (!LANGUAGES.some(l => l.code === lang)) lang = 'tr';
+  function tr(key) {
+    let d = T[lang];
+    if (!d) return key;
+    const parts = key.split('.');
+    for (const p of parts) { if (!d || !(p in d)) return key; d = d[p]; }
+    return d;
+  }
+  // Ek çeviriler (skin, kasa, tema, durum metinleri) - mevcut T'ye birleştirilir
+  const T2 = {
+    tr: { bird:'Kuş', selected:'Seçili', owned:'Sahipsin', owned_select:'Sahipsin · seçebilirsin', skin_yellow:'Sarı', skin_orange:'Turuncu', skin_red:'Kırmızı', skin_blue:'Mavi', skin_green:'Yeşil', skin_purple:'Mor', skin_white:'Beyaz', pskin_gold:'Altın', pskin_emerald:'Zümrüt', pskin_sapphire:'Safir', pskin_magenta:'Füşya', pskin_obsidian:'Obsidyen', level_word:'Seviye', start_suffix:'Başlangıcı', c_bronze:'Bronz Kasa', c_silver:'Gümüş Kasa', c_gold:'Altın Kasa', c_premium:'Premium Kasa', d_bronze:'Altın 30-100 veya %5 elmas', d_silver:'Altın 80-250 veya %15 elmas', d_gold:'Altın 300-900 veya %40 elmas', d_premium:'Rastgele özel skin + altın ödül', sec_premium:'💎 Özel Skinler (Elmas)', sec_crates:'🎁 Kasalar', theme_city:'Şehir', theme_forest:'Orman', theme_desert:'Çöl', theme_space:'Uzay', theme_sea:'Denizaltı', theme_sweet:'Tatlı', theme_ancient:'Antik', theme_scifi:'Robot', theme_horror:'Korku', coin:'Altın', diamond:'Elmas', won_coin:'altın kazandın!', won_diamond:'elmas kazandın!', won_skin:'skinini kazandın!', insufficient_coin:'Yetersiz altın!', insufficient_diamond:'Yetersiz elmas!' },
+    en: { bird:'Bird', selected:'Selected', owned:'Owned', owned_select:'Owned · selectable', skin_yellow:'Yellow', skin_orange:'Orange', skin_red:'Red', skin_blue:'Blue', skin_green:'Green', skin_purple:'Purple', skin_white:'White', pskin_gold:'Gold', pskin_emerald:'Emerald', pskin_sapphire:'Sapphire', pskin_magenta:'Magenta', pskin_obsidian:'Obsidian', level_word:'Level', start_suffix:'Start', c_bronze:'Bronze Crate', c_silver:'Silver Crate', c_gold:'Gold Crate', c_premium:'Premium Crate', d_bronze:'Coins 30-100 or 5% diamond', d_silver:'Coins 80-250 or 15% diamond', d_gold:'Coins 300-900 or 40% diamond', d_premium:'Random premium skin + coins', sec_premium:'💎 Premium Skins (Diamond)', sec_crates:'🎁 Crates', theme_city:'City', theme_forest:'Forest', theme_desert:'Desert', theme_space:'Space', theme_sea:'Underwater', theme_sweet:'Sweet', theme_ancient:'Ancient', theme_scifi:'Robot', theme_horror:'Horror', coin:'Coins', diamond:'Diamond', won_coin:'coins earned!', won_diamond:'diamond earned!', won_skin:'skin earned!', insufficient_coin:'Not enough coins!', insufficient_diamond:'Not enough diamonds!' },
+    zh: { bird:'鸟', selected:'已选', owned:'已拥有', owned_select:'已拥有 · 可选择', skin_yellow:'黄色', skin_orange:'橙色', skin_red:'红色', skin_blue:'蓝色', skin_green:'绿色', skin_purple:'紫色', skin_white:'白色', pskin_gold:'金色', pskin_emerald:'祖母绿', pskin_sapphire:'蓝宝石', pskin_magenta:'品红', pskin_obsidian:'黑曜石', level_word:'关卡', start_suffix:'开始', c_bronze:'青铜宝箱', c_silver:'白银宝箱', c_gold:'黄金宝箱', c_premium:'高级宝箱', d_bronze:'金币30-100或5%钻石', d_silver:'金币80-250或15%钻石', d_gold:'金币300-900或40%钻石', d_premium:'随机高级皮肤+金币奖励', sec_premium:'💎 高级皮肤（钻石）', sec_crates:'🎁 宝箱', theme_city:'城市', theme_forest:'森林', theme_desert:'沙漠', theme_space:'太空', theme_sea:'海底', theme_sweet:'甜点', theme_ancient:'古代', theme_scifi:'机器人', theme_horror:'恐怖', coin:'金币', diamond:'钻石', won_coin:'金币已获得！', won_diamond:'钻石已获得！', won_skin:'皮肤已获得！', insufficient_coin:'金币不足！', insufficient_diamond:'钻石不足！' },
+    hi: { bird:'पक्षी', selected:'चुना गया', owned:'मालिक', owned_select:'मालिक · चुन सकते हैं', skin_yellow:'पीला', skin_orange:'नारंगी', skin_red:'लाल', skin_blue:'नीला', skin_green:'हरा', skin_purple:'बैंगनी', skin_white:'सफेद', pskin_gold:'सोना', pskin_emerald:'पन्ना', pskin_sapphire:'नीलम', pskin_magenta:'मैजेंटा', pskin_obsidian:'ओब्सीडियन', level_word:'स्तर', start_suffix:'प्रारंभ', c_bronze:'कांस्य क्रेट', c_silver:'चांदी क्रेट', c_gold:'सोना क्रेट', c_premium:'प्रीमियम क्रेट', d_bronze:'सिक्के 30-100 या 5% हीरा', d_silver:'सिक्के 80-250 या 15% हीरा', d_gold:'सिक्के 300-900 या 40% हीरा', d_premium:'रैंडम प्रीमियम स्किन + सिक्का', sec_premium:'💎 प्रीमियम स्किन्स (हीरा)', sec_crates:'🎁 क्रेट', theme_city:'शहर', theme_forest:'जंगल', theme_desert:'रेगिस्तान', theme_space:'अंतरिक्ष', theme_sea:'पानी के नीचे', theme_sweet:'मीठा', theme_ancient:'प्राचीन', theme_scifi:'रोबोट', theme_horror:'डरावना', coin:'सिक्के', diamond:'हीरा', won_coin:'सिक्के मिले!', won_diamond:'हीरा मिला!', won_skin:'स्किन मिली!', insufficient_coin:'सिक्के कम!', insufficient_diamond:'हीरे कम!' },
+    es: { bird:'Pájaro', selected:'Seleccionado', owned:'Tienes', owned_select:'Tienes · elegible', skin_yellow:'Amarillo', skin_orange:'Naranja', skin_red:'Rojo', skin_blue:'Azul', skin_green:'Verde', skin_purple:'Morado', skin_white:'Blanco', pskin_gold:'Oro', pskin_emerald:'Esmeralda', pskin_sapphire:'Zafiro', pskin_magenta:'Magenta', pskin_obsidian:'Obsidiana', level_word:'Nivel', start_suffix:'Inicio', c_bronze:'Caja Bronce', c_silver:'Caja Plata', c_gold:'Caja Oro', c_premium:'Caja Premium', d_bronze:'Monedas 30-100 o 5% diamante', d_silver:'Monedas 80-250 o 15% diamante', d_gold:'Monedas 300-900 o 40% diamante', d_premium:'Skin premium aleatoria + monedas', sec_premium:'💎 Skins Premium (Diamante)', sec_crates:'🎁 Cajas', theme_city:'Ciudad', theme_forest:'Bosque', theme_desert:'Desierto', theme_space:'Espacio', theme_sea:'Submarino', theme_sweet:'Dulce', theme_ancient:'Antiguo', theme_scifi:'Robot', theme_horror:'Terror', coin:'Monedas', diamond:'Diamante', won_coin:'¡monedas ganadas!', won_diamond:'¡diamante ganado!', won_skin:'¡skin ganada!', insufficient_coin:'¡Sin suficientes monedas!', insufficient_diamond:'¡Sin suficientes diamantes!' },
+    fr: { bird:'Oiseau', selected:'Sélectionné', owned:'Possédé', owned_select:'Possédé · sélectionnable', skin_yellow:'Jaune', skin_orange:'Orange', skin_red:'Rouge', skin_blue:'Bleu', skin_green:'Vert', skin_purple:'Violet', skin_white:'Blanc', pskin_gold:'Or', pskin_emerald:'Émeraude', pskin_sapphire:'Saphir', pskin_magenta:'Magenta', pskin_obsidian:'Obsidienne', level_word:'Niveau', start_suffix:'Départ', c_bronze:'Coffre Bronze', c_silver:'Coffre Argent', c_gold:'Coffre Or', c_premium:'Coffre Premium', d_bronze:'Pièces 30-100 ou 5% diamant', d_silver:'Pièces 80-250 ou 15% diamant', d_gold:'Pièces 300-900 ou 40% diamant', d_premium:'Skin premium aléatoire + pièces', sec_premium:'💎 Skins Premium (Diamant)', sec_crates:'🎁 Coffres', theme_city:'Ville', theme_forest:'Forêt', theme_desert:'Désert', theme_space:'Espace', theme_sea:'Sous-marin', theme_sweet:'Sucré', theme_ancient:'Antique', theme_scifi:'Robot', theme_horror:'Horreur', coin:'Pièces', diamond:'Diamant', won_coin:'pièces gagnées !', won_diamond:'diamant gagné !', won_skin:'skin gagnée !', insufficient_coin:'Pas assez de pièces !', insufficient_diamond:'Pas assez de diamants !' },
+    ar: { bird:'طائر', selected:'محدد', owned:'تملك', owned_select:'تملك · قابل للاختيار', skin_yellow:'أصفر', skin_orange:'برتقالي', skin_red:'أحمر', skin_blue:'أزرق', skin_green:'أخضر', skin_purple:'بنفسجي', skin_white:'أبيض', pskin_gold:'ذهبي', pskin_emerald:'زمرد', pskin_sapphire:'ياقوت', pskin_magenta:'أرجواني', pskin_obsidian:'سبج', level_word:'مستوى', start_suffix:'بداية', c_bronze:'صندوق برونزي', c_silver:'صندوق فضي', c_gold:'صندوق ذهبي', c_premium:'صندوق خاص', d_bronze:'عملات 30-100 أو 5% ألماس', d_silver:'عملات 80-250 أو 15% ألماس', d_gold:'عملات 300-900 أو 40% ألماس', d_premium:'سكن خاص عشوائي + عملات', sec_premium:'💎 سكنات خاصة (ألماس)', sec_crates:'🎁 صناديق', theme_city:'مدينة', theme_forest:'غابة', theme_desert:'صحراء', theme_space:'فضاء', theme_sea:'تحت الماء', theme_sweet:'حلويات', theme_ancient:'قديم', theme_scifi:'روبوت', theme_horror:'رعب', coin:'عملات', diamond:'ألماس', won_coin:'عملات ربحت!', won_diamond:'ألماس ربحت!', won_skin:'سكن ربحت!', insufficient_coin:'عملات غير كافية!', insufficient_diamond:'ألماس غير كافٍ!' },
+    bn: { bird:'পাখি', selected:'নির্বাচিত', owned:'মালিক', owned_select:'মালিক · নির্বাচনযোগ্য', skin_yellow:'হলুদ', skin_orange:'কমলা', skin_red:'লাল', skin_blue:'নীল', skin_green:'সবুজ', skin_purple:'বেগুনি', skin_white:'সাদা', pskin_gold:'সোনা', pskin_emerald:'পান্না', pskin_sapphire:'নীলকান্ত', pskin_magenta:'ম্যাজেন্টা', pskin_obsidian:'অবসিডিয়ান', level_word:'লেভেল', start_suffix:'শুরু', c_bronze:'ব্রোঞ্জ ক্রেট', c_silver:'সিলভার ক্রেট', c_gold:'গোল্ড ক্রেট', c_premium:'প্রিমিয়াম ক্রেট', d_bronze:'কয়েন 30-100 বা 5% হীরা', d_silver:'কয়েন 80-250 বা 15% হীরা', d_gold:'কয়েন 300-900 বা 40% হীরা', d_premium:'র্যান্ডম প্রিমিয়াম স্কিন + কয়েন', sec_premium:'💎 প্রিমিয়াম স্কিন (হীরা)', sec_crates:'🎁 ক্রেট', theme_city:'শহর', theme_forest:'বন', theme_desert:'মরুভূমি', theme_space:'মহাকাশ', theme_sea:'ডুবোজাহাজ', theme_sweet:'মিষ্টি', theme_ancient:'প্রাচীন', theme_scifi:'রোবট', theme_horror:'ভয়', coin:'কয়েন', diamond:'হীরা', won_coin:'কয়েন পেয়েছেন!', won_diamond:'হীরা পেয়েছেন!', won_skin:'স্কিন পেয়েছেন!', insufficient_coin:'কয়েন কম!', insufficient_diamond:'হীরা কম!' },
+    ru: { bird:'Птица', selected:'Выбрано', owned:'Куплено', owned_select:'Куплено · можно выбрать', skin_yellow:'Жёлтый', skin_orange:'Оранжевый', skin_red:'Красный', skin_blue:'Синий', skin_green:'Зелёный', skin_purple:'Фиолетовый', skin_white:'Белый', pskin_gold:'Золото', pskin_emerald:'Изумруд', pskin_sapphire:'Сапфир', pskin_magenta:'Пурпур', pskin_obsidian:'Обсидиан', level_word:'Уровень', start_suffix:'Старт', c_bronze:'Бронзовый кейс', c_silver:'Серебряный кейс', c_gold:'Золотой кейс', c_premium:'Премиум кейс', d_bronze:'Монеты 30-100 или 5% алмаз', d_silver:'Монеты 80-250 или 15% алмаз', d_gold:'Монеты 300-900 или 40% алмаз', d_premium:'Случайный премиум-скин + монеты', sec_premium:'💎 Премиум-скины (алмаз)', sec_crates:'🎁 Кейсы', theme_city:'Город', theme_forest:'Лес', theme_desert:'Пустыня', theme_space:'Космос', theme_sea:'Подводный', theme_sweet:'Сладости', theme_ancient:'Древний', theme_scifi:'Робот', theme_horror:'Ужас', coin:'Монеты', diamond:'Алмаз', won_coin:'монет получено!', won_diamond:'алмаз получен!', won_skin:'скин получен!', insufficient_coin:'Недостаточно монет!', insufficient_diamond:'Недостаточно алмазов!' },
+    pt: { bird:'Pássaro', selected:'Selecionado', owned:'Possui', owned_select:'Possui · selecionável', skin_yellow:'Amarelo', skin_orange:'Laranja', skin_red:'Vermelho', skin_blue:'Azul', skin_green:'Verde', skin_purple:'Roxo', skin_white:'Branco', pskin_gold:'Ouro', pskin_emerald:'Esmeralda', pskin_sapphire:'Safira', pskin_magenta:'Magenta', pskin_obsidian:'Obsidiana', level_word:'Nível', start_suffix:'Início', c_bronze:'Caixa Bronze', c_silver:'Caixa Prata', c_gold:'Caixa Ouro', c_premium:'Caixa Premium', d_bronze:'Moedas 30-100 ou 5% diamante', d_silver:'Moedas 80-250 ou 15% diamante', d_gold:'Moedas 300-900 ou 40% diamante', d_premium:'Skin premium aleatória + moedas', sec_premium:'💎 Skins Premium (Diamante)', sec_crates:'🎁 Caixas', theme_city:'Cidade', theme_forest:'Floresta', theme_desert:'Deserto', theme_space:'Espaço', theme_sea:'Submarino', theme_sweet:'Doce', theme_ancient:'Antigo', theme_scifi:'Robô', theme_horror:'Terror', coin:'Moedas', diamond:'Diamante', won_coin:'moedas ganhas!', won_diamond:'diamante ganho!', won_skin:'skin ganha!', insufficient_coin:'Moedas insuficientes!', insufficient_diamond:'Diamantes insuficientes!' }
+  };
+  for (const l of LANGUAGES) Object.assign(T[l.code], T2[l.code] || {});
+  // Ek eksik anahtarlar (tüm diller için)
+  const _extra = { skin: { tr:'Özel Skin', en:'Premium Skin', zh:'高级皮肤', hi:'प्रीमियम स्किन', es:'Skin Premium', fr:'Skin Premium', ar:'سكن خاص', bn:'প্রিমিয়াম স্কিন', ru:'Премиум-скин', pt:'Skin Premium' }, sec_levels: { tr:'Başlangıç seviyesi', en:'Start Level', zh:'起始关卡', hi:'प्रारंभिक स्तर', es:'Nivel inicial', fr:'Niveau de départ', ar:'المستوى الابتدائي', bn:'শুরুর লেভেল', ru:'Стартовый уровень', pt:'Nível inicial' } };
+  for (const key in _extra) for (const code in _extra[key]) if (T[code]) T[code][key] = _extra[key][code];
+  function renderLang() {
+    const list = $('langList');
+    list.innerHTML = '';
+    LANGUAGES.forEach(l => {
+      const div = document.createElement('div'); div.className = 'item';
+      div.innerHTML = '<div class="meta"><div class="name">' + l.name + '</div></div>';
+      const btn = document.createElement('button');
+      if (l.code === lang) { btn.className = 'buy sel'; btn.textContent = '✓'; }
+      else { btn.className = 'buy'; btn.textContent = tr('select'); btn.onclick = () => { lang = l.code; SafeStore.set('flappy_lang', l.code); applyLang(); }; }
+      div.appendChild(btn); list.appendChild(div);
+    });
+  }
+  function applyLang() {
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.dataset.i18n); });
+    const inp = $('adminPass'); if (inp) inp.placeholder = tr('password');
+    renderLang();
+  }
+
+  // ========== Market ürünleri ==========
+  const SKINS = [
+    { id: 'yellow', tkey: 'skin_yellow', name: 'Sarı', color: '#fdd835', price: 0 },
+    { id: 'orange', tkey: 'skin_orange', name: 'Turuncu', color: '#fb923c', price: 0 },
+    { id: 'red',    tkey: 'skin_red',    name: 'Kırmızı', color: '#ef4444', price: 20 },
+    { id: 'blue',   tkey: 'skin_blue',   name: 'Mavi', color: '#3b82f6', price: 30 },
+    { id: 'green',  tkey: 'skin_green',  name: 'Yeşil', color: '#22c55e', price: 40 },
+    { id: 'purple', tkey: 'skin_purple', name: 'Mor', color: '#a855f7', price: 50 },
+    { id: 'white',  tkey: 'skin_white',  name: 'Beyaz', color: '#ffffff', price: 60 },
+  ];
+  // Elmasla alınan özel skinler
+  const PREMIUM_SKINS = [
+    { id: 'gold',     tkey: 'pskin_gold',     name: 'Altın',     color: '#ffd700', price: 3 },
+    { id: 'emerald',  tkey: 'pskin_emerald',  name: 'Zümrüt',    color: '#2ecc71', price: 5 },
+    { id: 'sapphire', tkey: 'pskin_sapphire', name: 'Safir',     color: '#2e6bff', price: 8 },
+    { id: 'magenta',  tkey: 'pskin_magenta',  name: 'Füşya',     color: '#e91e63', price: 10 },
+    { id: 'obsidian', tkey: 'pskin_obsidian', name: 'Obsidyen',  color: '#33363d', price: 15 },
+  ];
+  // Kasalar (kasa açma)
+  const CRATES = [
+    { id: 'bronze',   name: 'Bronz Kasa',  ckey: 'c_bronze',  dkey: 'd_bronze',  cost: 100, cur: 'coin', color: '#cd7f32' },
+    { id: 'silver',   name: 'Gümüş Kasa',  ckey: 'c_silver',  dkey: 'd_silver',  cost: 250, cur: 'coin', color: '#c0c0c0' },
+    { id: 'gold',     name: 'Altın Kasa',  ckey: 'c_gold',    dkey: 'd_gold',    cost: 1000, cur: 'coin', color: '#ffd700' },
+    { id: 'premium',  name: 'Premium Kasa', ckey: 'c_premium', dkey: 'd_premium', cost: 3, cur: 'diamond', color: '#22d3ee' },
+  ];
+  const START_LEVELS = [
+    { level: 1,   price: 0 },
+    { level: 10,  price: 25 },
+    { level: 25,  price: 50 },
+    { level: 50,  price: 90 },
+    { level: 100, price: 150 },
+  ];
+  const allSkins = () => SKINS.concat(PREMIUM_SKINS);
+  const skinOf = (id) => allSkins().find(s => s.id === id) || SKINS[0];
+
+  // ========== DOM ==========
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('game'), ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const ovStart = $('start'), ovMilestone = $('milestone'), ovGameover = $('gameover'), ovMarket = $('market');
+  const ovWin = $('win'), ovInfo = $('infoOverlay');
+  const ovSettings = $('settings'), ovCrate = $('crateOpen');
+  const ovAdminLogin = $('adminLogin'), ovAdminPanel = $('adminPanel');
+  let _A = isAdmin;
+
+  // ========== Oyun durumu ==========
+  let bird, pipes, level, started, gameOver, milestonePaused, lastTime, shake = 0;
+  let powerups = []; // {x, y, type}
+  let activeEffects = { god: 0, phase: 0, slow: 0, coin2x: 0, gapWide: 0, flapHigh: 0, shield: 0, megaJump: 0, level2x: 0, bonusPts: 0 };
+
+  function reset() {
+    const startLvl = (isAdmin() && cheats.setScore > 0) ? cheats.setScore : save.startLevel;
+    bird = { x: W/2 - 20, y: H/2 - 20, w: 40, h: 30, vy: 0 };
+    pipes = []; level = startLvl; started = false; gameOver = false; milestonePaused = false; lastTime = null;
+    if (pipes.length === 0) for (let i = 0; i < 2; i++) spawnPipe(W + i * PIPE_SPACING);
+    powerups = [];
+    activeEffects = { god: 0, phase: 0, slow: 0, coin2x: 0, gapWide: 0, flapHigh: 0, shield: 0, megaJump: 0, level2x: 0, bonusPts: 0 };
+    refreshHUD();
+  }
+
+function spawnPipe(x) {
+    const baseTop = 60 + Math.random() * (H - cheats.pipeGap - 60 - 150);
+    const moving = Math.random() < 0.35;              // oyun özelliği: bazı borular aşağı/yukarı hareket eder
+    const narrow = !moving && Math.random() < 0.15;   // oyun özelliği: bazı borular dar (tuzak)
+    const gapWideActive = activeEffects.gapWide > 0;
+    const gap = narrow ? Math.round(cheats.pipeGap * 0.7) : (gapWideActive ? Math.round(cheats.pipeGap * 1.6) : cheats.pipeGap);
+    pipes.push({
+      x, topH: baseTop, passed: false,
+      moving,
+      baseTop,
+      time: 0,
+      amp: moving ? 25 + Math.random() * 45 : 0,
+      speed: moving ? 1 + Math.random() * 2 : 0,
+      phase: Math.random() * Math.PI * 2,
+      gap
+    });
+    spawnPowerup(x, baseTop, gap);
+  }
+
+  const POWERUP_TYPES = [
+    { id: 'god',    label: 'GOD', color: '#ffd700', chance: 8 },
+    { id: 'phase',  label: 'Φ',   color: '#00ffff', chance: 10 },
+    { id: 'slow',   label: 'SLOW',color: '#a855f7', chance: 12 },
+    { id: 'coin2x', label: '2x🪙',color: '#fbbf24', chance: 12 },
+    { id: 'gapWide',label: 'WIDE',color: '#22d3ee', chance: 12 },
+    { id: 'flapHigh',label:'↑↑',  color: '#4ade80', chance: 12 },
+    { id: 'shield', label: '🛡',  color: '#ef4444', chance: 10 },
+    { id: 'megaJump',label:'MJ', color: '#fb7185', chance: 8 },
+    { id: 'level2x',label: '2x🏆',color: '#f472b6', chance: 8 },
+    { id: 'bonusPts',label: '+500',color: '#fcd34d', chance: 8 }
+  ];
+  function spawnPowerup(x, pipeTopH, pipeGap) {
+    if (Math.random() < 0.15) {
+      const r = Math.random() * 100;
+      let acc = 0, picked = 'god';
+      for (const t of POWERUP_TYPES) { acc += t.chance; if (r <= acc) { picked = t.id; break; } }
+      // Boruların aralıklı boşluğunun ortasına yerleştir
+      const gapCenterY = pipeTopH + pipeGap / 2;
+      const y = gapCenterY + (Math.random() - 0.5) * (pipeGap - 40);
+      powerups.push({
+        x: x + PIPE_WIDTH / 2 - 20,
+        y: Math.max(40, Math.min(H - 40, y)),
+        type: picked
+      });
+    }
+  }
+
+  function refreshHUD() {
+    $('hudLevel').textContent = level;
+    $('hudCoins').textContent = formatCoin(save.coins);
+    $('balStart').textContent = formatCoin(save.coins);
+    $('multStart').textContent = save.mult.toFixed(2) + 'x';
+    if (save.diamonds !== undefined && $('hudDia')) $('hudDia').textContent = save.diamonds;
+    if (save.diamonds !== undefined && $('diaStart')) $('diaStart').textContent = save.diamonds;
+
+    const p = $('hudPowerup');
+    const active = [];
+    if (activeEffects.god > 0) active.push('GOD '+Math.ceil(activeEffects.god/1000)+'s');
+    if (activeEffects.phase > 0) active.push('FAZE '+Math.ceil(activeEffects.phase/1000)+'s');
+    if (activeEffects.slow > 0) active.push('SLOW '+Math.ceil(activeEffects.slow/1000)+'s');
+    if (activeEffects.coin2x > 0) active.push('2x🪙 '+Math.ceil(activeEffects.coin2x/1000)+'s');
+    if (activeEffects.gapWide > 0) active.push('WIDE '+Math.ceil(activeEffects.gapWide/1000)+'s');
+    if (activeEffects.flapHigh > 0) active.push('↑↑ '+Math.ceil(activeEffects.flapHigh/1000)+'s');
+    if (activeEffects.shield > 0) active.push('🛡 '+Math.ceil(activeEffects.shield/1000)+'s');
+    if (activeEffects.megaJump > 0) active.push('MJ '+Math.ceil(activeEffects.megaJump/1000)+'s');
+    if (activeEffects.level2x > 0) active.push('2x🏆 '+Math.ceil(activeEffects.level2x/1000)+'s');
+    if (activeEffects.bonusPts > 0) active.push('+500 '+Math.ceil(activeEffects.bonusPts/1000)+'s');
+    if (active.length > 0) { p.style.display = ''; p.textContent = active.join(' · '); } else { p.style.display = 'none'; }
+  }
+  function showHUD() {
+    $('hud').style.display = 'flex';
+    $('hudBottom').style.display = 'flex';
+  }
+  let _tTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(_tTimer);
+    _tTimer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function formatCoin(n) {
+    return Math.round(n).toLocaleString('tr-TR');
+  }
+
+  function update(dt) {
+    if (!started || gameOver || milestonePaused) return;
+    bird.vy += cheats.gravity * cheats.charSpeed * dt;
+    bird.y += bird.vy * dt;
+    const slowActive = activeEffects.slow > 0;
+    const speedMul = ((cheats.slowMotion || slowActive) ? 0.3 : 1) * cheats.charSpeed;
+    for (const p of pipes) {
+      p.x -= cheats.pipeSpeed * speedMul * dt;
+      if (p.moving) {
+        p.time += dt;   // FPS bağımsız: zaman birikimi dt ile akar
+        p.topH = p.baseTop + Math.sin(p.time * p.speed + p.phase) * p.amp;
+        p.topH = Math.max(45, Math.min(H - p.gap - 45, p.topH));
+      }
+    }
+    if (pipes.length === 0 || pipes[pipes.length-1].x < W - PIPE_SPACING) spawnPipe(W);
+    pipes = pipes.filter(p => p.x + PIPE_WIDTH > 0);
+
+    // Kuş çemberi (dönüşten bağımsız, daha hassas çarpışma)
+    const bcx = bird.x + bird.w / 2, bcy = bird.y + bird.h / 2, br = 14;
+    for (const p of pipes) {
+      const pipeTop = { x: p.x, y: 0, w: PIPE_WIDTH, h: p.topH };
+      const pipeBottom = { x: p.x, y: p.topH + p.gap, w: PIPE_WIDTH, h: H };
+      const godActive = activeEffects.god > 0;
+      const phaseActive = activeEffects.phase > 0;
+      const shieldActive = activeEffects.shield > 0;
+      if ((circleRect(bcx, bcy, br, pipeTop) || circleRect(bcx, bcy, br, pipeBottom)) && !cheats.invincible && !godActive && !phaseActive && !shieldActive) {
+        if (shieldActive) {
+          activeEffects.shield = 0;
+          toast('🛡 Kalkan harcanıyor!');
+        } else {
+          SND.hit(); shake = 12; endGame(); return;
+        }
+      }
+      if (!p.passed && p.x + PIPE_WIDTH < bird.x) {
+        p.passed = true;
+        const levelMult = activeEffects.level2x > 0 ? 2 : 1;
+        level += levelMult;
+        const coinMult = activeEffects.coin2x > 0 ? 2 : 1;
+        let bonus = 0;
+        if (activeEffects.bonusPts > 0) bonus = 100;
+        save.coins += Math.floor(save.mult) * coinMult + bonus;  // her seviyede tam altın (küsüratsız)
+        persist(); refreshHUD();
+        SND.score();
+        if (level % MILESTONE === 0 && level <= MAX_LEVEL) { milestone(); return; }
+      }
+    }
+    if (bird.y <= 0) { bird.y = 0; bird.vy = 0; }
+    if (bird.y + bird.h >= H) {
+      if (cheats.invincible) { bird.y = H - bird.h; bird.vy = 0; }
+      else { SND.hit(); endGame(); }
+    }
+
+    // Power-up hareketi ve çarpışma
+    const speedMulP = (cheats.slowMotion ? 0.3 : 1) * cheats.charSpeed;
+    for (let i = powerups.length - 1; i >= 0; i--) {
+      const pu = powerups[i];
+      pu.x -= cheats.pipeSpeed * speedMulP * dt;
+      const dx = pu.x - (bird.x + bird.w / 2);
+      const dy = pu.y - (bird.y + bird.h / 2);
+      if (Math.hypot(dx, dy) < 30) {
+        activeEffects[pu.type] = 30000; // 30 saniye
+        powerups.splice(i, 1);
+        const t = POWERUP_TYPES.find(x => x.id === pu.type);
+        toast((t ? t.label : pu.type) + ' AKTİF!');
+      } else if (pu.x < -50) {
+        powerups.splice(i, 1);
+      }
+    }
+
+    // Efekt süreleri azalt
+    for (const key of Object.keys(activeEffects)) {
+      if (cheats['infinite' + key.charAt(0).toUpperCase() + key.slice(1)]) activeEffects[key] = 30000;
+      else if (activeEffects[key] > 0) {
+        activeEffects[key] -= dt * 1000;
+        if (activeEffects[key] < 0) activeEffects[key] = 0;
+      }
+    }
+  }
+
+  // Çember-dikdörtgen çarpışması: kuşun dönüş açısını yok sayar, daha adil bir alan sağlar.
+  function circleRect(cx, cy, r, rect) {
+    const nx = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+    const ny = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+    const dx = cx - nx, dy = cy - ny;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  // ========== Seviye ödülü (her 100) ==========
+  function milestone() {
+    if (level >= MAX_LEVEL) { winRun(); return; }
+    milestonePaused = true;
+    const reward = 4 * (level / MILESTONE) * save.mult;
+    save.coins += reward;
+    persist();
+    $('mLevel').textContent = level;
+    $('mReward').textContent = formatCoin(reward);
+    $('mTheme').textContent = tr('theme') + ' ' + tr(themeFor(level).key);
+    $('continueBtn').style.display = '';
+    $('finishBtn').style.display = '';
+    SND.milestone();
+    showOverlay(ovMilestone);
+    refreshHUD();
+  }
+
+  // ========== Kazanma (1000. seviye) ==========
+  function winRun() {
+    save.diamonds += 1;                    // 1000. seviyede para yerine 1 elmas
+    save.coins += 25 * save.mult;          // küçük bir nakit ödül de eklenir
+    persist();
+    $('winReward').textContent = formatCoin(25 * save.mult);
+    gameOver = true;
+    SND.win();
+    hideAllOverlays();
+    showOverlay(ovWin);
+    refreshHUD();
+  }
+
+  // ========== Oyun bitirme ==========
+  function finishRun() {
+    save.mult += 0.1;   // her bitirişte çarpan 0.1x artar (azaltıldı)
+    persist();
+    $('goReward').textContent = formatCoin(save.coins);
+    $('goLevel').textContent = level;
+    hideAllOverlays();
+    showOverlay(ovGameover);
+    refreshHUD();
+  }
+
+  function endGame() {
+    gameOver = true;
+    $('goReward').textContent = formatCoin(save.coins);
+    $('goLevel').textContent = level;
+    hideAllOverlays();
+    showOverlay(ovGameover);
+    refreshHUD();
+  }
+
+  // ========== Çizim ==========
+  const clouds = [];
+  for (let i = 0; i < 6; i++) clouds.push({ x: Math.random()*W, y: 25 + Math.random()*280, s: 16 + Math.random()*22, v: 6 + Math.random()*14 });
+
+  function drawThemeDecor(th) {
+    const t = performance.now() / 1000;
+    const id = th.id;
+
+    if (id === 'space') {
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 40; i++) {
+        const sx = ((i * 137 + t * 20) % W);
+        const sy = ((i * 73 + t * 10) % H);
+        const sz = 1 + Math.sin(i * 5) * 0.5;
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(i);
+        ctx.fillRect(sx, sy, sz, sz);
+      }
+      ctx.globalAlpha = 1.0;
+      const g = ctx.createRadialGradient(W * 0.7, H * 0.3, 10, W * 0.7, H * 0.3, 300);
+      g.addColorStop(0, 'rgba(100, 50, 200, 0.15)');
+      g.addColorStop(1, 'rgba(100, 50, 200, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(W * 0.7, H * 0.3, 300, 0, Math.PI * 2); ctx.fill();
+    } else if (id === 'city') {
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      const cx = [(t * 30) % W, (W / 2 + t * 20) % W];
+      for (const c of cx) {
+        ctx.fillRect(c - 10, H * 0.6, 8, H * 0.3);
+        ctx.fillRect(c + 20, H * 0.55, 10, H * 0.35);
+      }
+    } else if (id === 'forest') {
+      ctx.fillStyle = 'rgba(34, 100, 34, 0.35)';
+      for (let i = 0; i < 6; i++) {
+        const tx = ((i * 90 + t * 10) % W) - 30;
+        ctx.beginPath(); ctx.moveTo(tx + 15, H * 0.85); ctx.lineTo(tx, H * 0.9); ctx.lineTo(tx + 30, H * 0.9); ctx.closePath(); ctx.fill();
+      }
+    } else if (id === 'desert') {
+      ctx.fillStyle = 'rgba(180, 120, 60, 0.3)';
+      ctx.beginPath(); ctx.moveTo(0, H * 0.9);
+      for (let i = 0; i <= W; i += 60) {
+        ctx.lineTo(i, H * 0.9 + Math.sin(i * 0.02 + t) * 15);
+      }
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    } else if (id === 'sea') {
+      ctx.fillStyle = 'rgba(20, 100, 150, 0.25)';
+      ctx.beginPath(); ctx.moveTo(0, H * 0.9);
+      for (let i = 0; i <= W; i += 40) {
+        ctx.lineTo(i, H * 0.9 + Math.sin(i * 0.05 + t * 2) * 20);
+      }
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    } else if (id === 'sweet') {
+      ctx.fillStyle = 'rgba(255, 180, 220, 0.3)';
+      for (let i = 0; i < 4; i++) {
+        const px = ((i * 120 + t * 15) % W) - 40;
+        ctx.beginPath(); ctx.moveTo(px, H * 0.85); ctx.lineTo(px + 15, H * 0.8); ctx.lineTo(px + 30, H * 0.85); ctx.closePath(); ctx.fill();
+      }
+    } else if (id === 'ancient') {
+      ctx.fillStyle = 'rgba(150, 130, 90, 0.3)';
+      for (let i = 0; i < 4; i++) {
+        const px = ((i * 140 + t * 5) % W) - 30;
+        ctx.fillRect(px + 5, H * 0.8, 6, H * 0.15);
+        ctx.fillRect(px + 15, H * 0.8, 6, H * 0.15);
+      }
+    } else if (id === 'scifi') {
+      ctx.strokeStyle = 'rgba(100, 150, 200, 0.25)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const py = ((i * 100 + t * 30) % H) - 30;
+        ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py + 40); ctx.stroke();
+      }
+    } else if (id === 'horror') {
+      ctx.fillStyle = 'rgba(80, 40, 40, 0.35)';
+      for (let i = 0; i < 5; i++) {
+        const px = ((i * 110 + t * 8) % W) - 30;
+        ctx.fillRect(px + 5, H * 0.82, 10, H * 0.12);
+        ctx.beginPath(); ctx.moveTo(px, H * 0.82); ctx.lineTo(px + 10, H * 0.82); ctx.lineTo(px + 5, H * 0.78); ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+
+  function draw() {
+    const t = performance.now() / 1000;
+
+    // Ekran titreşimi (çarpışma anında)
+    if (shake > 0) {
+      shake *= 0.92;
+      if (shake < 0.4) shake = 0;
+    }
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake * 2 : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * shake * 2 : 0;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+
+    // Gökyüzü (temaya göre)
+    const th = themeFor(level);
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, th.bg[0]);
+    sky.addColorStop(1, th.bg[1]);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Tema dekorasyonları (arka plana)
+    drawThemeDecor(th);
+
+    // Uzak bulutlar (paralaks)
+    for (const c of clouds) {
+      const x = ((c.x - c.v * t) % (W + 120) + (W + 120)) % (W + 120) - 40;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(x, c.y, c.s, 0, Math.PI*2);
+      ctx.arc(x + c.s*0.8, c.y - c.s*0.2, c.s*0.75, 0, Math.PI*2);
+      ctx.arc(x - c.s*0.8, c.y + c.s*0.1, c.s*0.65, 0, Math.PI*2);
+      ctx.arc(x + c.s*0.2, c.y + c.s*0.3, c.s*0.6, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // Engeller (temaya göre)
+    for (const p of pipes) {
+      drawObstacle(p.x, 0, p.topH, th);
+      drawObstacle(p.x, p.topH + p.gap, H - (p.topH + p.gap), th);
+    }
+
+    // Power-up kutuları
+    for (const pu of powerups) {
+      ctx.save();
+      ctx.translate(pu.x, pu.y);
+      ctx.fillStyle = pu.type === 'god' ? '#ffd700' : '#00ffff';
+      ctx.shadowColor = pu.type === 'god' ? '#ffd700' : '#00ffff';
+      ctx.shadowBlur = 15;
+      ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 14px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(pu.type === 'god' ? 'G' : 'I', 0, 4);
+      ctx.restore();
+    }
+
+    // Kuş
+    drawBird();
+
+    // Skor / seviye
+    ctx.textAlign = 'center';
+    ctx.font = '900 30px "Segoe UI", Arial';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.strokeText(level, W/2, 42);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(level, W/2, 42);
+
+    ctx.restore();
+  }
+
+  // ========== Temalar (her 100 seviyede değişir) ==========
+  const THEMES = [
+    { id: 'city',    key: 'theme_city',    name: 'Şehir',    bg: ['#3d5a80', '#8fb3d9'] },
+    { id: 'forest',  key: 'theme_forest',  name: 'Orman',    bg: ['#2e7d32', '#81c784'] },
+    { id: 'desert',  key: 'theme_desert',  name: 'Çöl',      bg: ['#c9872e', '#f0c07a'] },
+    { id: 'space',   key: 'theme_space',   name: 'Uzay',     bg: ['#1a1a3a', '#5a4a9a'] },
+    { id: 'sea',     key: 'theme_sea',     name: 'Denizaltı',bg: ['#0b5d6e', '#3aa7b8'] },
+    { id: 'sweet',   key: 'theme_sweet',   name: 'Tatlı',    bg: ['#d9538f', '#f9a8d4'] },
+    { id: 'ancient', key: 'theme_ancient', name: 'Antik',    bg: ['#7a5c3a', '#d9b98a'] },
+    { id: 'scifi',   key: 'theme_scifi',   name: 'Robot',    bg: ['#2a2a2a', '#5a6a8a'] },
+    { id: 'horror',  key: 'theme_horror',  name: 'Korku',    bg: ['#1c1c1c', '#4a2c2c'] }
+  ];
+  const themeFor = (lvl) => THEMES[Math.floor(Math.max(1, lvl) / MILESTONE) % THEMES.length];
+
+  function block(x, y, w, h, col) {
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, col[0]); g.addColorStop(0.5, col[1]); g.addColorStop(1, col[0]);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  }
+  function cap(x, y, w, c) {
+    ctx.fillStyle = c;
+    ctx.fillRect(x - 4, y, w + 8, 22);
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - 4, y, w + 8, 22);
+  }
+  function decor(x, y, h, color, step, size) {
+    ctx.fillStyle = color;
+    for (let wy = y + 30; wy < y + h - 20; wy += step) {
+      for (let wx = x + 8; wx < x + PIPE_WIDTH - 10; wx += size) {
+        if ((Math.floor(wy / step) + Math.floor(wx / size)) % 2 === 0) ctx.fillRect(wx, wy, size / 2, step * 0.5);
+      }
+    }
+  }
+
+  function drawObstacle(x, y, h, th) {
+    const id = th.id;
+    // Boru rengi (cap için)
+    let capCol = '#47577a';
+    if (id === 'forest') capCol = '#3e2723';
+    else if (id === 'desert') capCol = '#8a5428';
+    else if (id === 'sea') capCol = '#0b6e70';
+    else if (id === 'sweet') capCol = '#ec407a';
+    else if (id === 'ancient') capCol = '#7a5c38';
+    else if (id === 'scifi') capCol = '#374151';
+    else if (id === 'horror') capCol = '#2b2b2b';
+
+    // 3D kenar gölgeleri (solda karanlık, sağda parlak)
+    ctx.fillStyle = 'rgba(0,0,0,0.50)';
+    ctx.fillRect(x, y, 8, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.30)';
+    ctx.fillRect(x + PIPE_WIDTH - 8, y, 8, h);
+    // Boru gövdesi (kenarlar hariç)
+    block(x + 6, y, PIPE_WIDTH - 12, h,
+      id === 'city' ? ['#5b6b8a', '#8fa0c0'] :
+      id === 'forest' ? ['#5d4037', '#795548'] :
+      id === 'desert' ? ['#b0703a', '#d9a05b'] :
+      id === 'space' ? ['#2a2a4a', '#3d3d6a'] :
+      id === 'sea' ? ['#0f8b8d', '#17a2b8'] :
+      id === 'sweet' ? ['#f06292', '#f48fb1'] :
+      id === 'ancient' ? ['#9a7b4f', '#c2a26a'] :
+      id === 'scifi' ? ['#4b5563', '#6b7280'] : ['#3d3d3d', '#5a5a5a']);
+
+    if (id === 'city') {
+      decor(x, y, h, '#ffd54f', 30, 22);
+      pipeRivets(x, y, h, '#8fa0c0');
+    } else if (id === 'forest') {
+      ctx.fillStyle = '#2e7d32';
+      ctx.beginPath(); ctx.arc(x + PIPE_WIDTH / 2, y + 11, 16, 0, Math.PI * 2); ctx.fill();
+      pipeRivets(x, y, h, '#795548');
+    } else if (id === 'desert') {
+      ctx.fillStyle = '#2e7d32';
+      ctx.fillRect(x + 6, y + 24, 8, 26);
+      ctx.fillRect(x + PIPE_WIDTH - 14, y + 30, 8, 22);
+      pipeRivets(x, y, h, '#d9a05b');
+    } else if (id === 'space') {
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(x + PIPE_WIDTH - 6, y, 6, h);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(x, y + 2, PIPE_WIDTH, 22);
+      pipeRivets(x, y, h, '#3d3d6a');
+    } else if (id === 'sea') {
+      ctx.fillStyle = '#ff7f50';
+      ctx.beginPath(); ctx.arc(x + 10, y + 12, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + PIPE_WIDTH - 12, y + 16, 6, 0, Math.PI * 2); ctx.fill();
+      pipeRivets(x, y, h, '#17a2b8');
+    } else if (id === 'sweet') {
+      ctx.fillStyle = '#fff3e0';
+      for (let wy = y + 8; wy < y + h; wy += 20) ctx.fillRect(x + 6, wy, PIPE_WIDTH - 12, 8);
+      pipeRivets(x, y, h, '#f48fb1');
+    } else if (id === 'ancient') {
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      for (let wy = y + 30; wy < y + h; wy += 24) {
+        ctx.beginPath(); ctx.moveTo(x + 12, wy); ctx.lineTo(x + 12, wy + 14); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x + PIPE_WIDTH - 12, wy); ctx.lineTo(x + PIPE_WIDTH - 12, wy + 14); ctx.stroke();
+      }
+      pipeRivets(x, y, h, '#c2a26a');
+    } else if (id === 'scifi') {
+      ctx.fillStyle = '#facc15';
+      for (let wy = y + 26; wy < y + h - 10; wy += 34) {
+        ctx.beginPath(); ctx.arc(x + PIPE_WIDTH / 2, wy, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      pipeRivets(x, y, h, '#6b7280');
+    } else { // horror
+      ctx.fillStyle = '#c7c7c7';
+      ctx.fillRect(x + PIPE_WIDTH / 2 - 3, y + 6, 6, 10);
+      ctx.fillRect(x + PIPE_WIDTH / 2 - 9, y + 10, 18, 3);
+      ctx.fillStyle = '#e0e0e0';
+      ctx.beginPath(); ctx.arc(x + 12, y + 26, 4, 0, Math.PI * 2); ctx.arc(x + PIPE_WIDTH - 12, y + 30, 3, 0, Math.PI * 2); ctx.fill();
+      pipeRivets(x, y, h, '#5a5a5a');
+    }
+
+    // Boru ağızları (iki uçta da): dış çerçeve + iç gölgeli rim
+    function drawPipeCap(cx, cy, col) {
+      ctx.fillStyle = col;
+      ctx.fillRect(cx - 4, cy, PIPE_WIDTH + 8, 22);
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx - 4, cy, PIPE_WIDTH + 8, 22);
+      // İç gölgeli rim (ağazı 3D hissi)
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.fillRect(cx, cy + 2, PIPE_WIDTH, 6);
+      ctx.fillStyle = 'rgba(255,255,255,0.25)';
+      ctx.fillRect(cx, cy + 14, PIPE_WIDTH, 6);
+    }
+    drawPipeCap(x, y, capCol);
+    drawPipeCap(x, y + h - 22, capCol);
+  }
+
+  function pipeRivets(x, y, h, color) {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.45;
+    for (let wy = y + 22; wy < y + h - 20; wy += 26) {
+      ctx.beginPath(); ctx.arc(x + 10, wy, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + PIPE_WIDTH - 10, wy, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+  }
+
+  function drawBird() {
+    const cx = bird.x + bird.w/2, cy = bird.y + bird.h/2;
+    const skin = skinOf(save.skin).color;
+    const tilt = Math.max(-0.5, Math.min(0.5, (bird.vy || 0) * 0.0012));
+    const wingFlap = Math.sin(performance.now() / 80) * 0.6 + 0.4; // kanat sallama (0.4..1.0)
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+
+    // Kuş gölgesi (3D hissi)
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 3;
+    ctx.shadowOffsetY = 6;
+
+    // Kuyruk (arka plana)
+    ctx.fillStyle = darken(skin, 20);
+    ctx.beginPath();
+    ctx.moveTo(-18, 0);
+    ctx.lineTo(-26, -9);
+    ctx.lineTo(-26, 9);
+    ctx.closePath(); ctx.fill();
+
+    // Vücut (3D degrade: üstte parlak, aşağı karanlık)
+    const body = ctx.createLinearGradient(0, -20, 0, 20);
+    body.addColorStop(0, lighten(skin, 50));
+    body.addColorStop(0.5, skin);
+    body.addColorStop(1, darken(skin, 25));
+    ctx.fillStyle = body;
+    ctx.beginPath(); ctx.ellipse(0, 0, 20, 18, 0, 0, Math.PI*2); ctx.fill();
+
+    // Göbek (parlamalı)
+    const belly = ctx.createRadialGradient(-4, 6, 2, -4, 6, 9);
+    belly.addColorStop(0, 'rgba(255,255,255,0.35)');
+    belly.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = belly;
+    ctx.beginPath(); ctx.ellipse(-6, 7, 8, 5.5, 0.3, 0, Math.PI*2); ctx.fill();
+
+    // Kanat (sallamalı, katmanlı 3D)
+    ctx.fillStyle = darken(skin, 32);
+    ctx.save();
+    ctx.translate(-8, 4);
+    ctx.rotate(wingFlap * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-24, -6, -20, 14);
+    ctx.quadraticCurveTo(-8, 12, 2, 4);
+    ctx.closePath(); ctx.fill();
+    // Kanat üst katman (parlak)
+    ctx.fillStyle = lighten(skin, 15);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(-20, -2, -16, 6);
+    ctx.quadraticCurveTo(-6, 4, 0, 0);
+    ctx.closePath(); ctx.fill();
+    // Kanat kenar çizgisi
+    ctx.strokeStyle = darken(skin, 55);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Göz (gölgeli, 3D)
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(8, -6, 6.5, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#1c1c1c';
+    ctx.beginPath(); ctx.arc(10, -7, 3.2, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(11.2, -8.2, 1.4, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Gaga (3D katmanlı)
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    ctx.moveTo(15, 2);
+    ctx.lineTo(30, 6);
+    ctx.lineTo(15, 10);
+    ctx.closePath(); ctx.fill();
+    // Gaga alt yüzeyi (karanlık)
+    ctx.fillStyle = '#e65100';
+    ctx.beginPath();
+    ctx.moveTo(15, 6);
+    ctx.lineTo(28, 8);
+    ctx.lineTo(15, 10);
+    ctx.closePath(); ctx.fill();
+    // Gaga iç kenar
+    ctx.fillStyle = '#b33900';
+    ctx.beginPath();
+    ctx.moveTo(16, 7);
+    ctx.lineTo(24, 8);
+    ctx.lineTo(16, 9);
+    ctx.closePath(); ctx.fill();
+    // Gaga kenar gölgesi
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.moveTo(30, 6);
+    ctx.lineTo(30, 8);
+    ctx.lineTo(15, 10);
+    ctx.lineTo(15, 8);
+    ctx.closePath(); ctx.fill();
+
+    ctx.restore();
+  }
+
+  function lighten(hex, amt) { return shade(hex, amt); }
+  function darken(hex, amt) { return shade(hex, -amt); }
+  function shade(hex, amt) {
+    const n = parseInt(hex.replace('#',''), 16);
+    let r = (n >> 16) + amt, g = ((n >> 8) & 255) + amt, b = (n & 255) + amt;
+    r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  function loop(now) {
+    if (lastTime === null) lastTime = now;
+    const dt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now;
+    update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+
+  function flap() {
+    if (gameOver || milestonePaused) return;
+    if (!started) {
+      started = true;
+      hideAllOverlays();
+      showHUD();
+    }
+    const flapHighActive = activeEffects.flapHigh > 0;
+    const megaJumpActive = activeEffects.megaJump > 0;
+    const flapMult = (flapHighActive || megaJumpActive) ? 1.8 : 1;
+    bird.vy = cheats.flapVel * cheats.charSpeed * flapMult;
+    SND.flap();
+  }
+
+  // ========== Overlay yardımcıları ==========
+  function showOverlay(o) { o.classList.remove('hidden'); }
+  function hideAllOverlays() { [ovStart, ovMilestone, ovGameover, ovMarket, ovWin, ovSettings, ovCrate, ovAdminLogin, ovAdminPanel, ovInfo].forEach(o => o.classList.add('hidden')); }
+  function goStart() {
+    reset(); hideAllOverlays(); showOverlay(ovStart); refreshHUD();
+  }
+
+  function startPlay() {
+    reset();
+    hideAllOverlays();
+    showHUD();
+  }
+
+  // ========== Market ==========
+  function renderMarket() {
+    $('mbal').textContent = formatCoin(save.coins) + ' 🪙 · ' + (save.diamonds !== undefined ? save.diamonds : 0) + ' 💎';
+    const items = $('marketItems');
+    items.innerHTML = '';
+    const section = (title) => {
+      const h = document.createElement('div');
+      h.textContent = title;
+      h.style.cssText = 'margin:12px 0 4px; font-weight:800; color:#ffd54f; font-size:14px; text-align:left;';
+      items.appendChild(h);
+    };
+
+    // Kaplamalar
+    SKINS.forEach(s => {
+      const owned = save.skins.includes(s.id);
+      const sel = save.skin === s.id;
+      const div = document.createElement('div'); div.className = 'item';
+      div.innerHTML = `
+        <div class="swatch" style="background:${s.color}"></div>
+        <div class="meta"><div class="name">${tr(s.tkey)} ${tr('bird')}</div>
+        <div class="desc">${owned ? (sel ? tr('selected') : tr('owned')) : s.price + ' 🪙'}</div></div>`;
+      const btn = document.createElement('button');
+      if (sel) { btn.className = 'buy sel'; btn.textContent = '✓'; }
+      else if (owned) { btn.className = 'buy'; btn.textContent = tr('select'); }
+      else {
+        btn.className = 'buy'; btn.innerHTML = `<span class="coin">${s.price} 🪙</span>`;
+        btn.disabled = save.coins < s.price;
+        btn.onclick = () => { if (save.coins >= s.price) { save.coins -= s.price; save.skins.push(s.id); save.skin = s.id; persist(); renderMarket(); refreshHUD(); } };
+      }
+      if (!sel && owned) btn.onclick = () => { save.skin = s.id; persist(); renderMarket(); };
+      div.appendChild(btn);
+      items.appendChild(div);
+    });
+
+    // Özel (elmas) skinler
+    section(tr('sec_premium'));
+    PREMIUM_SKINS.forEach(s => {
+      const owned = save.premiumSkins.includes(s.id);
+      const sel = save.skin === s.id;
+      const div = document.createElement('div'); div.className = 'item';
+      div.innerHTML = `
+        <div class="swatch" style="background:${s.color}; box-shadow:0 0 8px ${s.color};"></div>
+        <div class="meta"><div class="name">${tr(s.tkey)} ${tr('bird')}</div>
+        <div class="desc">${owned ? (sel ? tr('selected') : tr('owned')) : s.price + ' 💎'}</div></div>`;
+      const btn = document.createElement('button');
+      if (sel) { btn.className = 'buy sel'; btn.textContent = '✓'; }
+      else if (owned) { btn.className = 'buy'; btn.textContent = tr('select'); }
+      else {
+        btn.className = 'buy'; btn.innerHTML = `<span class="coin">${s.price} 💎</span>`;
+        btn.disabled = (save.diamonds || 0) < s.price;
+        btn.onclick = () => {
+          if ((save.diamonds || 0) >= s.price) {
+            save.diamonds -= s.price; save.premiumSkins.push(s.id); save.skin = s.id;
+            persist(); renderMarket(); refreshHUD(); SND.score();
+          }
+        };
+      }
+      if (!sel && owned) btn.onclick = () => { save.skin = s.id; persist(); renderMarket(); };
+      div.appendChild(btn);
+      items.appendChild(div);
+    });
+
+    // Başlangıç seviyesi
+    section(tr('sec_levels'));
+    START_LEVELS.forEach(st => {
+      const owned = save.ownedLevels.includes(st.level);
+      const sel = save.startLevel === st.level;
+      const div = document.createElement('div'); div.className = 'item';
+      div.innerHTML = `
+        <div class="swatch" style="background:#4fc3f7"></div>
+        <div class="meta"><div class="name">${tr('level_word')} ${st.level} ${tr('start_suffix')}</div>
+        <div class="desc">${owned ? (sel ? tr('selected') : tr('owned_select')) : st.price + ' 🪙'}</div></div>`;
+      const btn = document.createElement('button');
+      if (sel) { btn.className = 'buy sel'; btn.textContent = '✓'; }
+      else if (owned) {
+        btn.className = 'buy'; btn.textContent = tr('select');
+        btn.onclick = () => { save.startLevel = st.level; persist(); renderMarket(); refreshHUD(); };
+      }
+      else {
+        btn.className = 'buy'; btn.innerHTML = `<span class="coin">${st.price} 🪙</span>`;
+        btn.disabled = save.coins < st.price;
+        btn.onclick = () => {
+          if (save.coins >= st.price) {
+            save.coins -= st.price;
+            save.ownedLevels.push(st.level);
+            save.startLevel = st.level;
+            persist(); renderMarket(); refreshHUD();
+          }
+        };
+      }
+      div.appendChild(btn);
+      items.appendChild(div);
+    });
+
+    // Kasalar
+    section(tr('sec_crates'));
+    CRATES.forEach(c => {
+      const div = document.createElement('div'); div.className = 'item';
+      div.innerHTML = `
+        <div class="swatch" style="background:${c.color}"></div>
+        <div class="meta"><div class="name">${tr(c.ckey)}</div>
+        <div class="desc">${tr(c.dkey)}</div></div>`;
+      const btn = document.createElement('button');
+      btn.className = 'buy'; btn.innerHTML = `<span class="coin">${c.cost} ${c.cur === 'coin' ? '🪙' : '💎'}</span>`;
+      btn.disabled = (c.cur === 'coin' ? save.coins : (save.diamonds || 0)) < c.cost;
+      btn.onclick = () => openCrate(c);
+      div.appendChild(btn);
+      items.appendChild(div);
+    });
+  }
+
+  // ========== Kasa açma (animasyonlu) ==========
+  const CRATE_POOLS = {
+    bronze: [
+      { label:'Altın', type:'coin', value:()=>30+Math.floor(Math.random()*71), color:'#ffd54f', chance:80 },
+      { label:'Elmas', type:'diamond', value:()=>1, color:'#22d3ee', chance:15 },
+      { label:'Özel Skin', type:'skin', color:'#a855f7', chance:5 }
+    ],
+    silver: [
+      { label:'Altın', type:'coin', value:()=>80+Math.floor(Math.random()*171), color:'#ffd54f', chance:70 },
+      { label:'Elmas', type:'diamond', value:()=>1, color:'#22d3ee', chance:20 },
+      { label:'Özel Skin', type:'skin', color:'#a855f7', chance:10 }
+    ],
+    gold: [
+      { label:'Altın', type:'coin', value:()=>300+Math.floor(Math.random()*601), color:'#ffd54f', chance:45 },
+      { label:'Elmas', type:'diamond', value:()=>2, color:'#22d3ee', chance:35 },
+      { label:'Özel Skin', type:'skin', color:'#a855f7', chance:20 }
+    ],
+    premium: [
+      { label:'Altın', type:'coin', value:()=>60+Math.floor(Math.random()*141), color:'#ffd54f', chance:25 },
+      { label:'Elmas', type:'diamond', value:()=>1, color:'#22d3ee', chance:25 },
+      { label:'Özel Skin', type:'skin', color:'#a855f7', chance:50 }
+    ]
+  };
+  function weightedPick(pool) {
+    const total = pool.reduce((s, i) => s + i.chance, 0);
+    let r = Math.random() * total;
+    for (const it of pool) { r -= it.chance; if (r <= 0) return it; }
+    return pool[0];
+  }
+  function rollCrate(pool) {
+    const item = weightedPick(pool);
+    let skin = null;
+    if (item.type === 'skin') skin = PREMIUM_SKINS[Math.floor(Math.random() * PREMIUM_SKINS.length)];
+    return { item, skin };
+  }
+  let crateRAF = null;   // kasa animasyon döngüsünü iptal etmek için
+
+  function openCrate(c) {
+    const has = c.cur === 'coin' ? save.coins : (save.diamonds || 0);
+    if (has < c.cost) { toast(tr(c.cur === 'coin' ? 'insufficient_coin' : 'insufficient_diamond')); return; }
+    if (c.cur === 'coin') save.coins -= c.cost; else save.diamonds -= c.cost;
+    persist(); refreshHUD();
+
+    // Önceki animasyon hâlâ sürüyorsa iptal et (çakışmayı önler)
+    if (crateRAF) { cancelAnimationFrame(crateRAF); crateRAF = null; }
+
+    const pool = CRATE_POOLS[c.id];
+    const win = rollCrate(pool);
+
+    hideAllOverlays();
+    showOverlay(ovCrate);
+    $('coTitle').textContent = tr(c.ckey);
+    const labelKey = (t) => t === 'skin' ? 'skin' : t;
+    $('coOdds').innerHTML = pool.map(i => '<span style="display:inline-block;margin:0 4px;">' + i.chance + '% ' + tr(labelKey(i.type)) + '</span>').join('');
+    $('coResult').textContent = '';
+    $('coCollect').disabled = true;
+
+    const track = $('coTrack');
+    track.innerHTML = '';
+    const itemW = 76, wrapW = 320, center = wrapW / 2, count = 40, winIdx = count - 10;
+    for (let i = 0; i < count; i++) {
+      let it = weightedPick(pool);
+      const isWin = (i === winIdx);
+      let color = it.color, label = tr(it.type === 'skin' ? 'skin' : it.type), glow = it.type === 'skin';
+      if (isWin) {
+        it = win.item; glow = it.type === 'skin';
+        label = it.type === 'skin' ? (win.skin ? tr(win.skin.tkey) : tr('skin')) : tr(it.type);
+        color = it.type === 'skin' ? (win.skin ? win.skin.color : it.color) : it.color;
+      } else if (it.type === 'skin') { color = '#a855f7'; label = tr('skin'); }
+      const el = document.createElement('div');
+      el.className = 'co-item' + (glow ? ' premium' : '') + (isWin ? ' winner' : '');
+      el.innerHTML = '<div class="dot" style="background:' + color + ';color:' + color + '"></div><div>' + label + '</div>';
+      track.appendChild(el);
+    }
+
+    const target = center - (winIdx * itemW + itemW / 2);
+    const dur = 2600, t0 = performance.now();
+    (function step(now) {
+      const p = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 4);
+      track.style.transform = 'translateX(' + (target * e) + 'px)';
+      if (p < 1) { crateRAF = requestAnimationFrame(step); }
+      else {
+        crateRAF = null;
+        const els = track.children;
+        for (let i = 0; i < els.length; i++) els[i].classList.toggle('winner', i === winIdx);
+        finishCrate(win);
+        $('coCollect').disabled = false;
+        SND.milestone();
+      }
+    })(t0);
+  }
+  function finishCrate(win) {
+    const it = win.item;
+    if (it.type === 'coin') { const v = it.value(); save.coins += v; $('coResult').textContent = '🪙 ' + v + ' ' + tr('won_coin'); }
+    else if (it.type === 'diamond') { const v = it.value(); save.diamonds += v; $('coResult').textContent = '💎 ' + v + ' ' + tr('won_diamond'); }
+    else if (it.type === 'skin') { const sk = win.skin; if (!save.premiumSkins.includes(sk.id)) save.premiumSkins.push(sk.id); save.skin = sk.id; $('coResult').textContent = '💎 ' + tr(sk.tkey) + ' ' + tr('won_skin'); }
+    persist(); renderMarket(); refreshHUD();
+  }
+
+  // ========== Yönetici ==========
+  function _open() {
+    hideAllOverlays();
+    $('adminPass').value = ''; $('adminErr').textContent = '';
+    showOverlay(ovAdminLogin); $('adminPass').focus();
+  }
+  function _close() {
+    hideAllOverlays();
+    if (gameOver) showOverlay(ovGameover);
+    else if (milestonePaused) showOverlay(ovMilestone);
+    else if (!started) showOverlay(ovStart);
+    else showHUD();
+  }
+  function _fill() {
+    $('cg').value = cheats.gravity;
+    $('cf').value = cheats.flapVel;
+    $('cs').value = cheats.pipeSpeed;
+    $('cga').value = cheats.pipeGap;
+    $('ccs').value = cheats.charSpeed;
+    $('csc').value = cheats.setScore;
+    $('cCoin').value = Math.floor(save.coins);
+    $('cDia').value = save.diamonds !== undefined ? save.diamonds : 0;
+    $('ci').checked = cheats.invincible;
+    $('csm').checked = cheats.slowMotion;
+    $('cgode').checked = cheats.infiniteGod;
+    $('cphase').checked = cheats.infinitePhase;
+    $('cslow').checked = cheats.infiniteSlow;
+    $('ccoin2x').checked = cheats.infiniteCoin2x;
+    $('cgapwide').checked = cheats.infiniteGapWide;
+    $('cflaphigh').checked = cheats.infiniteFlapHigh;
+    $('cshield').checked = cheats.infiniteShield;
+    $('cmegajump').checked = cheats.infiniteMegaJump;
+    $('clevel2x').checked = cheats.infiniteLevel2x;
+    $('cbonuspts').checked = cheats.infiniteBonusPts;
+  }
+  function _save() {
+    cheats.gravity = +$('cg').value;
+    cheats.flapVel = +$('cf').value;
+    cheats.pipeSpeed = +$('cs').value;
+    cheats.pipeGap = +$('cga').value;
+    cheats.charSpeed = +$('ccs').value;
+    cheats.setScore = +$('csc').value;
+    cheats.invincible = $('ci').checked;
+    cheats.slowMotion = $('csm').checked;
+    cheats.infiniteGod = $('cgode').checked;
+    cheats.infinitePhase = $('cphase').checked;
+    cheats.infiniteSlow = $('cslow').checked;
+    cheats.infiniteCoin2x = $('ccoin2x').checked;
+    cheats.infiniteGapWide = $('cgapwide').checked;
+    cheats.infiniteFlapHigh = $('cflaphigh').checked;
+    cheats.infiniteShield = $('cshield').checked;
+    cheats.infiniteMegaJump = $('cmegajump').checked;
+    cheats.infiniteLevel2x = $('clevel2x').checked;
+    cheats.infiniteBonusPts = $('cbonuspts').checked;
+    save.coins = Math.max(0, +$('cCoin').value || 0);
+    save.diamonds = Math.max(0, +$('cDia').value || 0);
+    SafeStore.set(_CK, JSON.stringify(cheats));
+    persist();
+    refreshHUD();
+    reset();
+  }
+  function _reset() {
+    cheats = { ...defaultCheats };
+    SafeStore.set(_CK, JSON.stringify(cheats));
+    _fill();
+  }
+
+  // ========== Olaylar ==========
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') { e.preventDefault(); flap(); }
+    if (e.key === '-' || e.key === '=' || e.key === 'Insert') { e.preventDefault(); _open(); }
+  });
+  canvas.addEventListener('click', () => { if (!document.querySelector('.overlay:not(.hidden)')) flap(); });
+  canvas.addEventListener('touchstart', (e) => { e.preventDefault(); if (!document.querySelector('.overlay:not(.hidden)')) flap(); }, {passive: false});
+  document.addEventListener('touchmove', (e) => e.preventDefault(), {passive: false});
+
+  $('playBtn').onclick = startPlay;
+  $('againBtn').onclick = startPlay;
+  $('menuBtn').onclick = goStart;
+  $('winAgain').onclick = startPlay;
+  $('winMenu').onclick = goStart;
+  ovStart.addEventListener('click', (e) => {
+    if (e.target.tagName === 'BUTTON') return;
+    startPlay();
+  });
+  $('continueBtn').onclick = () => { milestonePaused = false; hideAllOverlays(); showHUD(); };
+  $('finishBtn').onclick = () => finishRun();
+  $('marketBtn').onclick = () => { renderMarket(); hideAllOverlays(); showOverlay(ovMarket); };
+  $('marketBack').onclick = () => { hideAllOverlays(); showOverlay(ovStart); refreshHUD(); };
+  $('settingsBtn').onclick = () => { hideAllOverlays(); renderLang(); showOverlay(ovSettings); };
+  $('infoBtn').onclick = () => { hideAllOverlays(); showOverlay($('infoOverlay')); };
+  $('infoClose').onclick = () => { hideAllOverlays(); showOverlay(ovStart); refreshHUD(); };
+  $('infoBack').onclick = () => { hideAllOverlays(); showOverlay(ovStart); refreshHUD(); };
+  $('settingsBack').onclick = () => { hideAllOverlays(); showOverlay(ovStart); refreshHUD(); };
+  $('settingsClose').onclick = () => { hideAllOverlays(); showOverlay(ovStart); refreshHUD(); };
+  $('coCollect').onclick = () => { if (crateRAF) { cancelAnimationFrame(crateRAF); crateRAF = null; } hideAllOverlays(); showOverlay(ovMarket); renderMarket(); };
+
+  $('adminLoginBtn').onclick = async () => {
+    if (await _verifyAdmin($('adminPass').value)) {
+      SafeStore.set(_TK, _T);
+      _A = true;
+      cheats = { ...defaultCheats, ...parseCheats(SafeStore.get(_CK)) };
+      _fill();
+      hideAllOverlays(); showOverlay(ovAdminPanel);
+    } else {
+      $('adminErr').textContent = 'Yanlış şifre!';
+    }
+  };
+  $('adminPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('adminLoginBtn').click(); });
+  $('adminCancel').onclick = _close;
+  $('adminSave').onclick = () => { _save(); _close(); };
+  $('adminClose').onclick = _close;
+  $('adminReset').onclick = () => { _reset(); };
+
+  // ========== Responsive: ekran boyutuna sığdır ==========
+  const wrap = $('wrap');
+  function fitScreen() {
+    if (!wrap) return;
+    const scale = Math.min(1, (window.innerWidth - 8) / 400, (window.innerHeight - 8) / 600);
+    wrap.style.transform = 'scale(' + scale + ')';
+  }
+  window.addEventListener('resize', fitScreen);
+  window.addEventListener('orientationchange', fitScreen);
+
+  // ========== Başlat ==========
+  applyLang();
+  goStart();
+  fitScreen();
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>
